@@ -1,0 +1,27 @@
+# Build
+build/
+out/
+cmake-build-*/
+*.vcxproj*
+*.sln
+
+# JUCE / plugin artefacts
+*_artefacts/
+JuceLibraryCode/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Local audio capture — nunca subir grabaciones de voz al repo
+recordings/
+*.wav
+*.flac
+!tests/fixtures/*.wav

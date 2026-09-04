@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Windows únicamente: es el único objetivo del proyecto (PRD, non-goals).
+# No hay matriz de macOS/Linux a propósito — una CI que falla en plataformas
+# que no te importan es ruido que acabas ignorando.
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configurar
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DMV_BUILD_TESTS=ON
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+
+      - name: Tests
+        working-directory: build
+        run: ctest -C Release --output-on-failure
+
+      - name: Empaquetar artefactos
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: modulador-voz-windows
+          path: |
+            build/ModuladorVoz_artefacts/Release/VST3/**
+            build/ModuladorVoz_artefacts/Release/Standalone/**
+          if-no-files-found: warn
+
+  # pluginval se activa cuando el motor haga algo (M2 en adelante).
+  # Ahora mismo validaría un passthrough vacío y daría una falsa sensación
+  # de seguridad.
+  #
+  # validate:
+  #   needs: build-and-test
+  #   runs-on: windows-latest
+  #   steps:
+  #     - name: pluginval --strictness-level 10
+  #       run: |
+  #         curl -L -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip
+  #         7z x pluginval.zip
+  #         ./pluginval.exe --strictness-level 10 --validate-in-process --output-dir "." "build/.../ModuladorVoz.vst3"

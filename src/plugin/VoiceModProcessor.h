@@ -1,0 +1,74 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
+
+#include "ParameterLayout.h"
+#include "engine/VoiceEngine.h"
+
+namespace mv
+{
+/**
+    El AudioProcessor. Un único objeto produce el standalone y el VST3.
+
+    Su trabajo es SÓLO cablear: leer parámetros, llamar al motor, no
+    bloquear. Toda la lógica de voz vive en mv_core, que no sabe que JUCE
+    existe. Por eso este archivo no lleva tests (blueprint §5: "sin TDD en
+    el cableado de JUCE") y VoiceEngine sí.
+*/
+class VoiceModProcessor : public juce::AudioProcessor
+{
+public:
+    VoiceModProcessor();
+    ~VoiceModProcessor() override = default;
+
+    void prepareToPlay (double sampleRate, int maxBlockSize) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "Modulador de Voz"; }
+    bool acceptsMidi()  const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+
+    /** Sólo para la UI. */
+    const VoiceEngine& getEngine() const noexcept { return engine; }
+
+private:
+    /** Lee los atómicos y devuelve el snapshot del bloque (ADR-004).
+        Seguro para el hilo de audio: sólo lecturas atómicas y aritmética. */
+    EngineParameters readParameters() const noexcept;
+
+    VoiceEngine engine;
+
+    // Punteros cacheados EN EL CONSTRUCTOR. Buscar un parámetro por cadena
+    // dentro de processBlock sería una violación de tiempo real: recorre un
+    // árbol y compara strings.
+    std::atomic<float>* pitchParam   = nullptr;
+    std::atomic<float>* formantParam = nullptr;
+    std::atomic<float>* breathParam  = nullptr;
+    std::atomic<float>* jitterParam  = nullptr;
+    std::atomic<float>* dryWetParam  = nullptr;
+    std::atomic<float>* gainParam    = nullptr;
+    std::atomic<float>* panicParam   = nullptr;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoiceModProcessor)
+};
+
+} // namespace mv
