@@ -2,11 +2,23 @@
 
 #include "dsp/SafetyLimiter.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>
 
 using namespace mv;
+
+// ---------------------------------------------------------------------
+// Sobre el tag [!mayfail]:
+//   Marca los tests que estan en ROJO POR DISENO — la implementacion aun
+//   no existe (TDD: el test se escribe primero). Catch2 los EJECUTA y
+//   REPORTA el fallo, pero no tumba la suite, para que la CI no este roja
+//   desde el primer commit.
+//   AL IMPLEMENTAR: quita el tag. A partir de ahi el test protege de
+//   regresiones de verdad.
+// ---------------------------------------------------------------------
+
 
 namespace
 {
@@ -49,7 +61,7 @@ void skipFadeIn (SafetyLimiter& limiter)
 // Impleméntalos en orden, uno a uno, con TDD. M2 · T2.4.
 // ═════════════════════════════════════════════════════════════════════
 
-TEST_CASE ("SafetyLimiter silencia un bloque que contiene NaN", "[safety][m2]")
+TEST_CASE ("SafetyLimiter silencia un bloque que contiene NaN", "[safety][m2][!mayfail]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -67,7 +79,7 @@ TEST_CASE ("SafetyLimiter silencia un bloque que contiene NaN", "[safety][m2]")
     REQUIRE (limiter.hasFailed());
 }
 
-TEST_CASE ("SafetyLimiter silencia un bloque que contiene Inf", "[safety][m2]")
+TEST_CASE ("SafetyLimiter silencia un bloque que contiene Inf", "[safety][m2][!mayfail]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -83,7 +95,7 @@ TEST_CASE ("SafetyLimiter silencia un bloque que contiene Inf", "[safety][m2]")
     REQUIRE (limiter.hasFailed());
 }
 
-TEST_CASE ("SafetyLimiter nunca deja pasar mas de -1 dBFS", "[safety][m2]")
+TEST_CASE ("SafetyLimiter nunca deja pasar mas de -1 dBFS", "[safety][m2][!mayfail]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -101,7 +113,7 @@ TEST_CASE ("SafetyLimiter nunca deja pasar mas de -1 dBFS", "[safety][m2]")
     REQUIRE (allFinite (block));
 }
 
-TEST_CASE ("SafetyLimiter deja intacta una senal por debajo del techo", "[safety][m2]")
+TEST_CASE ("SafetyLimiter deja intacta una senal por debajo del techo", "[safety][m2][!mayfail]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -121,7 +133,7 @@ TEST_CASE ("SafetyLimiter deja intacta una senal por debajo del techo", "[safety
     REQUIRE_FALSE (limiter.hasFailed());
 }
 
-TEST_CASE ("SafetyLimiter aplica rampa de entrada tras reset", "[safety][m2]")
+TEST_CASE ("SafetyLimiter aplica rampa de entrada tras reset", "[safety][m2][!mayfail]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);

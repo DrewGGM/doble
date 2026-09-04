@@ -3,6 +3,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "engine/EngineParameters.h"
 
+#include <cmath>
+
 namespace mv
 {
 /**

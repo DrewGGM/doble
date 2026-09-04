@@ -7,6 +7,7 @@ FetchContent_Declare(Catch2
 FetchContent_MakeAvailable(Catch2)
 
 add_executable(mv_tests
+    RtSafetyGlobals.cpp
     StftEngineTests.cpp
     SafetyLimiterTests.cpp
     VoiceEngineTests.cpp)

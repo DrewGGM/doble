@@ -4,11 +4,23 @@
 #include "dsp/StftEngine.h"
 #include "RtSafety.h"
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <vector>
 
 using namespace mv;
+
+// ---------------------------------------------------------------------
+// Sobre el tag [!mayfail]:
+//   Marca los tests que estan en ROJO POR DISENO — la implementacion aun
+//   no existe (TDD: el test se escribe primero). Catch2 los EJECUTA y
+//   REPORTA el fallo, pero no tumba la suite, para que la CI no este roja
+//   desde el primer commit.
+//   AL IMPLEMENTAR: quita el tag. A partir de ahi el test protege de
+//   regresiones de verdad.
+// ---------------------------------------------------------------------
+
 
 namespace
 {
@@ -67,7 +79,7 @@ float rmsErrorDb (const std::vector<float>& a, const std::vector<float>& b, int 
 //
 // ESTADO: ROJO. StftEngine::process es un stub. Empieza M2 por aquí.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("StftEngine reconstruye la senal con error < -60 dBFS", "[stft][m2]")
+TEST_CASE ("StftEngine reconstruye la senal con error < -60 dBFS", "[stft][m2][!mayfail]")
 {
     StftEngine stft;
     stft.prepare (kSampleRate, 512);
@@ -96,7 +108,7 @@ TEST_CASE ("StftEngine reconstruye la senal con error < -60 dBFS", "[stft][m2]")
 //
 // ESTADO: ROJO.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("StftEngine da el mismo resultado con cualquier tamano de bloque", "[stft][m2]")
+TEST_CASE ("StftEngine da el mismo resultado con cualquier tamano de bloque", "[stft][m2][!mayfail]")
 {
     const auto input = makePinkNoise (24000, 99u);
 

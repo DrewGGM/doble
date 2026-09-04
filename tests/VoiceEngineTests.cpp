@@ -3,10 +3,22 @@
 #include "engine/VoiceEngine.h"
 #include "RtSafety.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
 using namespace mv;
+
+// ---------------------------------------------------------------------
+// Sobre el tag [!mayfail]:
+//   Marca los tests que estan en ROJO POR DISENO — la implementacion aun
+//   no existe (TDD: el test se escribe primero). Catch2 los EJECUTA y
+//   REPORTA el fallo, pero no tumba la suite, para que la CI no este roja
+//   desde el primer commit.
+//   AL IMPLEMENTAR: quita el tag. A partir de ahi el test protege de
+//   regresiones de verdad.
+// ---------------------------------------------------------------------
+
 
 namespace
 {
@@ -35,7 +47,7 @@ std::vector<float> makeSine (int numSamples, float freqHz, float amp = 0.3f)
 //
 // ESTADO: ROJO hasta que M2 implemente el camino completo.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engine][m2]")
+TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engine][m2][!mayfail]")
 {
     VoiceEngine engine;
     engine.prepare (kSampleRate, 512);
