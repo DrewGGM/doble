@@ -36,7 +36,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: modulador-voz-windows
+          name: doble-windows
           path: |
             build/ModuladorVoz_artefacts/Release/VST3/**
             build/ModuladorVoz_artefacts/Release/Standalone/**

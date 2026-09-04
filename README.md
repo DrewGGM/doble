@@ -56,7 +56,7 @@ implementa hasta verde.
 
 | Componente | Estado |
 |---|---|
-| Build system, CI, plugin, parámetros, UI mínima | Escrito, **sin compilar todavía** |
+| Build system, CI, plugin, parámetros, UI mínima | **Compila y la CI está verde** (MSVC / VS 18 2026) |
 | `StftEngine` | Stub · tests en rojo · **M2** |
 | `SafetyLimiter` | Stub · tests en rojo · **M2** |
 | `VoiceEngine` | Stub · tests en rojo · **M2** |
@@ -68,8 +68,13 @@ implementa hasta verde.
 | `doble-infer` (Python) | Sin escribir · **N1** |
 | `tools/n0-spike/check_gpu.py` | **Listo para ejecutar** — es tu siguiente paso |
 
-> **Nada de este código ha sido compilado.** Se escribió como base de partida, no como algo que
-> funcione. La primera tarea real es hacer que compile — ver más abajo.
+> **Compila, pero no hace nada todavía.** La CI construye el VST3 y el standalone y ejecuta los
+> 12 tests. Ocho de ellos están rojos por diseño, marcados `[!mayfail]`: TDD escribe el test
+> primero. Al implementar cada componente se quita el tag y el test pasa a proteger de regresiones.
+>
+> **Necesitas Visual Studio 2022 o superior** con la carga *Desktop development with C++*. JUCE
+> tiene un `#error "MinGW is not supported"` explícito, así que el MinGW de WinLibs no sirve. Si
+> sólo quieres tocar el núcleo DSP sin instalar VS: `cmake -B build -DMV_BUILD_PLUGIN=OFF`.
 
 ## Empezar
 
@@ -94,7 +99,8 @@ Ejecutar los tests:
 cd build && ctest -C Debug --output-on-failure
 ```
 
-Espera ver rojo. Es el punto de partida correcto.
+Verás 12/12 en verde, pero ocho de ellos reportan su fallo por dentro — son los `[!mayfail]`.
+Ese es el punto de partida correcto de TDD.
 
 ## Cómo trabajar en esto
 

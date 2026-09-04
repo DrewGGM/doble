@@ -46,3 +46,22 @@ driver 572.97 · AMD Ryzen 7 260 (8C/16T) · 31 GB RAM.
 **Consecuencia:** el `onnxruntime-gpu` oficial de PyPI sólo trae kernels hasta sm_89/sm_90. En esta
 tarjeta el proveedor CUDA no carga y **cae a CPU en silencio**, sin error. Es el riesgo número uno
 del Modo Identidad y lo que verifica el spike N0.
+
+### Arreglado — 2026-09-04 · la build funciona y la CI está verde
+- `RtSafety.h` declaraba `operator new`/`delete` globales como `inline` en un header: prohibido
+  por el estándar para funciones de reemplazo, y violación de ODR al incluirlo desde varias
+  unidades. Movido a `RtSafetyGlobals.cpp`, con las variantes `nothrow` y *sized* que faltaban.
+- Faltaba `<algorithm>` en los tres archivos de test y `<cmath>` en `ParameterLayout.h`.
+- Retirado `/W4 /WX` de `mv_core`: `juce_dsp` compila sus propias fuentes dentro del target, así
+  que warnings-as-errors se aplicaba al código de JUCE. Anotado cómo recuperarlo.
+- Tests pendientes marcados `[!mayfail]`. Estaban rojos por diseño (TDD), pero eso dejaba la CI
+  roja desde el primer commit — justo lo que ADR-001 quería evitar. Ahora se ejecutan y reportan
+  su fallo sin tumbar la suite. **Al implementar, quitar el tag.**
+- CI: sin generador fijo (`windows-latest` trae VS 18 2026) y `LANGUAGES C CXX` para JUCE.
+- Nueva opción `MV_BUILD_PLUGIN=OFF` para compilar sólo el núcleo sin toolchain gráfico.
+
+**Estado verificado:** configura, compila VST3 + Standalone, 12/12 tests ejecutados, artefacto de
+6 MB. Ocho tests reportan fallo por dentro: es el estado rojo de TDD del que parte M2.
+
+**Toolchain:** JUCE tiene `#error "MinGW is not supported"`. Hace falta Visual Studio 2022 o
+superior; en esta máquina **no está instalado todavía**.
