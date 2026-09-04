@@ -19,8 +19,11 @@ jobs:
         with:
           submodules: recursive
 
+      # Sin -G a proposito: la imagen de windows-latest cambia de version de
+      # Visual Studio cada cierto tiempo (fijar "Visual Studio 17 2022" rompio
+      # la CI el 2026-09-04). CMake elige el generador de VS que encuentre.
       - name: Configurar
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DMV_BUILD_TESTS=ON
+        run: cmake -B build -DMV_BUILD_TESTS=ON
 
       - name: Compilar
         run: cmake --build build --config Release --parallel

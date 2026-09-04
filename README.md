@@ -65,11 +65,13 @@ cd modulador-voz
 # Si clonaste sin --recursive:
 git submodule update --init --recursive
 
-cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake -B build
 cmake --build build --config Debug
 ```
 
-Requiere Visual Studio 2022 (Desktop development with C++) y CMake 3.22 o superior.
+Requiere Visual Studio 2022 o superior (carga de trabajo *Desktop development with C++*) y
+CMake 3.22 o superior. Si tienes varias versiones de Visual Studio y quieres fijar una:
+`cmake -B build -G "Visual Studio 17 2022" -A x64`.
 
 Ejecutar los tests:
 
