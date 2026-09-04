@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ModuladorVoz VERSION 0.1.0 LANGUAGES CXX)
+# JUCE arrastra dependencias en C puro (oboe, zlib, flac...), asi que el
+# proyecto tiene que declarar ambos lenguajes. Con solo CXX, JUCE aborta la
+# configuracion con "A C compiler is required to build targets that depend
+# on JUCE".
+project(ModuladorVoz VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
