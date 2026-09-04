@@ -1,11 +1,25 @@
 ---
 artifact: prd
-version: 0.1.0
+version: 0.2.0
 created: 2026-09-03
+updated: 2026-09-04
 status: draft
 ---
 
-# Modulador de Voz en Tiempo Real — PRD
+# Doble — PRD
+
+> **Revisión 0.2.0 · 2026-09-04 — cambio de alcance aprobado.**
+>
+> El objetivo principal pasa a ser **clonado de voz en tiempo real** (Modo Identidad). El
+> modulador DSP original se conserva como **Modo Cuerpo**: la única opción por debajo de 35 ms, y
+> la fuente de la infraestructura de audio que ambos comparten.
+>
+> Razonamiento completo en [ADR-006](02-ADRs.md) y [ADR-007](02-ADRs.md). Lo que cambió: Goals,
+> Success Metrics, Non-Goals, Scope, `FR-32` a `FR-42`, y el registro de riesgos. El resto del
+> documento describe el Modo Cuerpo y sigue vigente.
+>
+> **Consecuencia sobre el plan:** M4 y M5 dejan de ser prerrequisito y pasan a opcionales. El
+> camino crítico del Modo Identidad es N0 → M0 → M1 → M2 → N1 → N2 → N3 → N4.
 
 ## Overview
 
@@ -36,31 +50,42 @@ latencia y se rutea a Discord/OBS mediante un cable de audio virtual.
 
 ## Goals & Success Metrics
 
-**Goals (ranked).**
-1. Tener un modulador que uses de verdad en llamadas, sin lag perceptible y sin sonar artificial.
-2. Que cada control sea físicamente interpretable — que sepas qué le estás haciendo al aparato fonador.
-3. Adquirir base real de C++ y DSP en tiempo real, transferible a cualquier proyecto de audio.
+**Goals (ranked).** *Reordenados el 2026-09-04 — ver Revisión 0.2.0.*
+1. **Sonar como un personaje concreto, en vivo, en Discord.** Clonado de voz en tiempo real con
+   una latencia que permita conversar.
+2. Tener también una opción por debajo de 35 ms para cuando el retardo del modo neuronal estorbe.
+3. Que los controles del modo DSP sean físicamente interpretables — saber qué le estás haciendo
+   al aparato fonador.
+4. Adquirir base real de C++, audio en tiempo real e integración de modelos en GPU.
 
 **Success Metrics.**
 
 | Métrica | Baseline | Target | Timeline |
 |---|---|---|---|
-| Latencia round-trip boca → cable virtual | por medir en M0 | ≤ 35 ms | fin de M4 |
-| Uso de CPU (1 núcleo) | — | ≤ 15 % | fin de M5 |
-| Dropouts / xruns por hora de uso continuo | — | 0 | fin de M6 |
-| Naturalidad a −5 semitonos (MOS propio 1–5) | 2.0 (pitch shift ingenuo) | ≥ 3.5 | fin de M5 |
-| Sesiones reales de uso en Discord | 0 | ≥ 3 / semana | 30 días tras M6 |
-| Parámetros que puedes explicar acústicamente sin apuntes | 0 / 6 | 6 / 6 | fin de M5 |
+| **Latencia Modo Identidad, boca → cable virtual** | por medir en N0 | **≤ 150 ms** | fin de N4 |
+| Latencia Modo Cuerpo, boca → cable virtual | por medir en M0 | ≤ 35 ms | fin de M2 |
+| **Se reconoce al personaje** (juicio propio, sí/no, 5 voces) | 0 / 5 | ≥ 4 / 5 | fin de N3 |
+| Bloques perdidos por incumplir plazo de inferencia | — | < 1 % | fin de N4 |
+| Uso de VRAM en la RTX 5060 (8 GB) | — | ≤ 4 GB | fin de N2 |
+| Dropouts / xruns por hora de uso continuo | — | 0 | fin de N4 |
+| Sesiones reales de uso en Discord | 0 | ≥ 3 / semana | 30 días tras N4 |
+| Parámetros del Modo Cuerpo explicables sin apuntes | 0 / 6 | 6 / 6 | fin de M5 *(opcional)* |
 
-La última métrica es la que convierte el objetivo de aprendizaje en algo verificable.
+Las dos métricas en negrita son las que deciden si el proyecto cumplió su objetivo. La última
+sólo aplica si se completa el Modo Cuerpo entero, que pasó a ser opcional.
 
 **Non-Goals (a nivel de resultado).**
-- Sonar como **una persona concreta**. Eso es *voice conversion* neuronal (RVC, so-vits-svc): otro
-  proyecto, otra tecnología, y una caja negra que no te enseña acústica.
+- **Entrenar modelos de voz desde cero.** Se usan modelos ya entrenados o se entrenan con
+  herramientas existentes fuera de este proyecto. Aquí se construye la integración en tiempo real,
+  no el pipeline de entrenamiento.
+- **Hacer pasar la voz clonada por auténtica ante nadie.** Uso personal, entre gente que sabe que
+  eres tú. Clonar a una persona real para engañar es fraude y tiene exposición legal.
 - Ser un producto distribuible: sin instalador, sin firma de código, sin licencias, sin soporte.
 - Mejorar la calidad del micrófono (cancelación de ruido, de-esser, ecualización correctiva).
 - Soportar macOS o Linux.
 - Procesar archivos offline. Todo es en vivo.
+- Alcanzar 35 ms en el Modo Identidad. No es una limitación de ingeniería: el modelo necesita
+  ventanas de contexto. Achicar el chunk baja la latencia y degrada la voz de forma proporcional.
 
 ---
 
@@ -81,14 +106,24 @@ La última métrica es la que convierte el objetivo de aprendizaje en algo verif
 
 ## Scope
 
-**In scope.** Mono in → mono out · pitch shift ±12 semitonos · formant shift independiente ±12
-semitonos · mezcla de aliento · jitter de F0 · dry/wet · ganancia de salida · limitador de
-seguridad · espectro en vivo con envolvente y marcadores F1/F2/F3 · lectura de F0 · presets JSON ·
-targets Standalone + VST3 · Windows 11.
+**In scope — Modo Identidad (prioritario).** Conversión de voz neuronal en vivo sobre la RTX 5060 ·
+carga de modelos RVC exportados a ONNX · biblioteca de voces conmutable en caliente ·
+desplazamiento de tono previo a la inferencia · troceado con solape y crossfade en las costuras ·
+**fallback automático a señal seca cuando la inferencia incumple su plazo** · medidores de latencia
+real y de bloques perdidos.
 
-**Out of scope.** Procesado estéreo real (se suma a mono) · reverb, delay, EQ paramétrico ·
-control por MIDI · time-stretching · cambio de género automático · supresión de ruido ·
-instalador · actualizaciones automáticas · telemetría.
+**In scope — Modo Cuerpo.** Mono in → mono out · pitch shift ±12 semitonos · formant shift
+independiente ±12 semitonos · mezcla de aliento · jitter de F0 · dry/wet · ganancia de salida ·
+limitador de seguridad · espectro en vivo con envolvente y marcadores F1/F2/F3 · lectura de F0 ·
+presets JSON.
+
+**In scope — común.** Conmutador entre modos · botón de pánico · targets Standalone + VST3 ·
+ruteo a cable virtual · Windows 11.
+
+**Out of scope.** Entrenamiento de modelos · procesado estéreo real (se suma a mono) · reverb,
+delay, EQ paramétrico · control por MIDI · time-stretching · cambio de género automático ·
+supresión de ruido · instalador · actualizaciones automáticas · telemetría · cualquier llamada de
+red.
 
 **Future (con razón).** Modo armonizador con varias voces simultáneas *(requiere N motores en
 paralelo; primero hay que tener uno estable)* · build de macOS *(no tienes Mac)* · integración de
@@ -138,6 +173,29 @@ RNNoise *(sólo tiene sentido si el micro resulta ser el cuello de botella)* · 
 - `FR-26:` Marcadores sobre los tres primeros picos de la envolvente (F1, F2, F3 aproximados).
 - `FR-27:` Bypass A/B que conmuta a la señal seca **retrasada N muestras**, para comparar sin salto temporal.
 - `FR-28:` Indicadores de carga de `processBlock` (µs contra presupuesto) y contador acumulado de xruns.
+
+**Modo Identidad — conversión neuronal** *(añadidos en la revisión 0.2.0)*
+- `FR-32:` La app arranca y supervisa un proceso hijo de inferencia (`doble-infer`). Si el proceso
+  muere, la app **sigue produciendo audio** en Modo Cuerpo o en seco, y lo señala en la UI.
+- `FR-33:` Audio y resultados viajan por un ring buffer en **memoria compartida** con marca de
+  tiempo por chunk. Nunca por red, nunca por disco.
+- `FR-34:` El hilo de audio **jamás** habla con el proceso de inferencia. Empuja a un FIFO
+  lock-free; un hilo trabajador del lado C++ es el único que toca la memoria compartida.
+- `FR-35:` Cada chunk lleva un plazo. Si el resultado llega tarde, **se descarta** en vez de
+  encolarse — encolar produce desfase acumulado, que es peor que un bloque perdido.
+- `FR-36:` Cuando un chunk se pierde, la salida cae a la señal seca con crossfade, no a silencio.
+- `FR-37:` Las costuras entre chunks consecutivos se unen con crossfade para que no se oigan clicks.
+- `FR-38:` El tamaño de chunk es configurable y la UI muestra en vivo el compromiso: chunk menor =
+  menos latencia y más artefactos.
+- `FR-39:` Carga de modelos RVC en formato ONNX desde `%APPDATA%/Doble/voces`. Cambiar de voz no
+  interrumpe el audio.
+- `FR-40:` Al arrancar se verifica que `CUDAExecutionProvider` está **realmente activo**. Si la
+  inferencia ha caído a CPU, se avisa de forma prominente en vez de funcionar lentísimo en
+  silencio.
+- `FR-41:` La UI muestra latencia real medida extremo a extremo, porcentaje de bloques perdidos y
+  VRAM en uso.
+- `FR-42:` El desplazamiento de tono previo a la inferencia se expone como parámetro: acercar tu F0
+  al del modelo mejora la calidad del resultado.
 
 **Persistencia**
 - `FR-29:` Guardar y cargar presets como JSON en `%APPDATA%/ModuladorVoz/presets`.
@@ -195,6 +253,12 @@ archivos JSON locales. No hay datos personales almacenados, no hay red, no hay t
 | Asignaciones de memoria ocultas en el hilo de audio provocan clicks | Media | Medio | Test automático que instrumenta `operator new` durante `processBlock`. |
 | N = 1024 da 47 Hz de resolución, escaso para voz grave (F0 ≈ 85 Hz) | Media | Medio | Modo conmutable de 2048. Evaluar con voz real en M5. |
 | El proyecto muere por falta de recompensa intermedia | Media | Alto | Cada milestone produce algo audible y usable ese mismo día. |
+| **`onnxruntime-gpu` oficial no trae kernels sm_120 y cae a CPU en SILENCIO** | **Alta** | **Alto** | Spike **N0** antes que nada: verificar que `CUDAExecutionProvider` carga de verdad en la RTX 5060. Usar builds de la comunidad con sm_120. `FR-40` lo comprueba en cada arranque. |
+| Blackwell (sm_120) rompe también PyTorch estable | Alta | Medio | Sólo afecta si hay que entrenar o exportar modelos. Se usan modelos ya exportados a ONNX. |
+| Pausas del recolector de basura de Python pierden bloques | Media | Medio | El fallback de `FR-36` convierte una pausa en un bloque seco, no en un corte. Medir con `FR-41`. |
+| 150 ms resultan insoportables al conversar | Media | **Alto** | Se descubre en N0, no en N4. El Modo Cuerpo queda como alternativa real a 35 ms. |
+| Desfase acumulado entre los dos procesos | Media | Alto | `FR-35`: descartar lo que llega tarde en vez de encolarlo. |
+| Los modelos de personajes disponibles suenan mal con mi voz | Media | Medio | `FR-42`: acercar el F0 al del modelo. Si no basta, entrenar uno propio queda fuera de alcance. |
 
 ---
 

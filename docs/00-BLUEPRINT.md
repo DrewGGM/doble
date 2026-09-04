@@ -1,30 +1,43 @@
-# Modulador de Voz — Blueprint
+# Doble — Blueprint
 
-> Documento de traspaso único, previo a escribir código.
-> Modo: **Standard**. Fecha: 2026-09-03.
+> Documento de traspaso único.
+> Modo: **Standard**. Creado 2026-09-03 · **revisado 2026-09-04 (alcance ampliado, ADR-006).**
 > Fases 1 y 2 detalladas en [`01-PRD.md`](01-PRD.md) y [`02-ADRs.md`](02-ADRs.md).
 
 ---
 
 ## 1. Problema y usuarios
 
-Cambiar la voz en tiempo real en Discord y juegos, y a la vez entender la acústica de la voz.
-Las herramientas actuales desplazan tono y formantes juntos —el efecto chipmunk— y no explican
-nada. La tesis del proyecto: **separar la fuente glotal del filtro del tracto vocal, y darle a
-cada una su propio control observable.**
+**Doble** — un doble de voz en tiempo real, con dos modos:
+
+| | **Modo Identidad** *(principal)* | **Modo Cuerpo** |
+|---|---|---|
+| Qué cambia | Quién parece que habla | El tamaño aparente de tu aparato fonador |
+| Cómo | Conversión neuronal en la RTX 5060 | DSP fuente–filtro determinista |
+| Latencia | ~120–150 ms | ≤ 35 ms |
+| Lo entiendes | Caja negra | Entero, línea a línea |
+
+El objetivo es sonar como un personaje concreto en Discord, en vivo. El Modo Cuerpo existe porque
+es la única vía por debajo de 35 ms y porque su infraestructura de audio la comparten los dos.
 
 Usuario primario y único: Andrew. Sin experiencia previa en C++ ni en audio.
+Hardware: RTX 5060 Laptop (8 GB, **Blackwell sm_120**), Ryzen 7 260, 31 GB de RAM.
 
 ---
 
 ## 2. Especificación
 
-Ver [`01-PRD.md`](01-PRD.md) — 31 requisitos funcionales, 8 historias de usuario, 8 casos borde,
-métricas con baseline y objetivo, y non-goals explícitos.
+Ver [`01-PRD.md`](01-PRD.md) v0.2.0 — 42 requisitos funcionales, 8 historias de usuario, casos
+borde, métricas con baseline y objetivo, y non-goals explícitos.
 
-**Resumen de alcance:** mono in/out · pitch ±12 st · formantes ±12 st independientes · aliento ·
-jitter · limitador de seguridad · espectro con envolvente y F1/F2/F3 · presets · Standalone + VST3
-· Windows 11.
+**Modo Identidad:** conversión neuronal en vivo · modelos RVC en ONNX · biblioteca de voces ·
+troceado con crossfade · fallback a seco al incumplir plazo · medidores de latencia y bloques
+perdidos.
+
+**Modo Cuerpo:** pitch ±12 st · formantes ±12 st independientes · aliento · jitter · limitador de
+seguridad · espectro con envolvente y F1/F2/F3 · presets.
+
+**Común:** mono in/out · Standalone + VST3 · cable virtual · Windows 11 · cero red.
 
 ---
 
@@ -68,8 +81,19 @@ src/
     VoiceModEditor.h/.cpp
     SpectrumView.h/.cpp         consume el AbstractFifo que llena el hilo de audio
     ParameterPanel.h/.cpp
+  neural/                     ← Modo Identidad, lado C++
+    InferenceBridge.h/.cpp      hilo trabajador + ring buffer en memoria compartida
+    InferenceProcess.h/.cpp     arranca y supervisa el proceso hijo
 tests/
   dsp/                          Catch2, sin dispositivo de audio
+
+doble-infer/                    ← Modo Identidad, lado Python (ADR-007)
+  main.py                       bucle: lee chunk, infiere, escribe resultado
+  model.py                      carga del modelo ONNX y extracción de F0
+  shm.py                        el otro extremo del ring buffer
+
+tools/n0-spike/
+  check_gpu.py                  verifica que CUDAExecutionProvider carga de VERDAD
 ```
 
 **Regla de dependencia (se verifica en revisión):** `dsp/` **no incluye ningún header de JUCE
@@ -112,7 +136,33 @@ processBlock(buffer)
  └─ uiFifo.tryPush(espectro, f0, µs)                 // no bloqueante
 ```
 
-Las dos líneas marcadas FUENTE y FILTRO son el proyecto entero. Todo lo demás es andamiaje.
+Las dos líneas marcadas FUENTE y FILTRO son el Modo Cuerpo entero.
+
+### 3.4b Flujo del Modo Identidad
+
+La regla que lo gobierna todo: **el hilo de audio nunca espera a la GPU.**
+
+```
+Hilo de audio (tiempo real, nunca bloquea)
+  │
+  ├─ inFifo.push(bloque)  ──────────▶  Hilo trabajador (NO tiempo real)
+  │                                      ├─ arma chunk + contexto previo
+  │                                      ├─ escribe en memoria compartida
+  │                                      │        ↕  doble-infer (Python)
+  │                                      │           F0 + inferencia ONNX
+  │                                      │           en la RTX 5060
+  │                                      └─ outFifo.push(resultado + marca)
+  │
+  └─ ¿hay resultado dentro de plazo?
+       sí  → crossfade con el chunk anterior y sale        (FR-37)
+       no  → sale la señal SECA con crossfade, cuenta      (FR-35, FR-36)
+             el bloque perdido y sigue. Nunca silencio.
+```
+
+**Por qué se descarta lo que llega tarde en vez de encolarlo:** encolar convierte un retraso
+puntual en desfase permanente. Cada bloque tardío que guardas empuja todos los siguientes, y al
+cabo de un minuto hablas con medio segundo de retraso acumulado que ya no se recupera. Perder un
+bloque se oye una vez; encolarlo se oye para siempre.
 
 ### 3.5 Datos
 
@@ -140,10 +190,13 @@ En ausencia de una API de red, los dos contratos reales son:
 | [ADR-003](02-ADRs.md#adr-003-n--1024--h--256-como-punto-de-latencia-por-defecto) | N = 1024 / H = 256 por defecto, 2048 conmutable |
 | [ADR-004](02-ADRs.md#adr-004-apvts--atómicos-como-única-frontera-ui--audio) | APVTS + atómicos como única frontera UI ↔ audio |
 | [ADR-005](02-ADRs.md#adr-005-app-standalone--cable-virtual-como-ruta-de-entrega) | Standalone + cable virtual (VoiceMeeter) |
+| [ADR-006](02-ADRs.md) | **Dos modos: Cuerpo (DSP) e Identidad (neuronal)** |
+| [ADR-007](02-ADRs.md) | **Inferencia en proceso Python aparte, no dentro del plugin** |
 
 ### 3.8 Lo que deliberadamente NO se construye todavía
 
-- Conversión de voz neuronal / clonado de una persona concreta.
+- **Entrenar modelos.** Se usan modelos ya exportados a ONNX; el pipeline de entrenamiento queda
+  fuera. *(Cambiado el 2026-09-04: la conversión neuronal en sí pasó a estar dentro del alcance.)*
 - Supresión de ruido (RNNoise, RTX Voice).
 - Procesado estéreo real, MIDI, time-stretch, armonizador.
 - Driver de audio virtual propio.
@@ -285,78 +338,104 @@ código de exploración del cuaderno.
 
 ## 6. Plan de ejecución
 
-Cada milestone termina en **algo audible el mismo día**. Es la única defensa real contra el
-abandono de un proyecto personal.
+> **Revisado el 2026-09-04.** El Modo Identidad pasa a ser el objetivo principal (ADR-006). El
+> camino crítico es **N0 → M0 → M1 → M2 → N1 → N2 → N3 → N4**. Los hitos M3, M4 y M5 completan el
+> Modo Cuerpo y ahora son **opcionales**: se pueden hacer en paralelo, después, o nunca.
 
-### M0 — Spike de viabilidad · 1 semana · **no escribas DSP todavía**
+Cada hito termina en **algo audible el mismo día**. Es la única defensa real contra el abandono de
+un proyecto personal.
+
+### N0 — Spike neuronal · 2–3 horas · **antes que nada**
+
+No es un milestone, es una comprobación. Existe porque tu RTX 5060 es Blackwell (sm_120) y el
+`onnxruntime-gpu` oficial **no trae kernels para esa arquitectura**: cae a CPU sin dar error.
 
 | Tarea | Salida |
 |---|---|
-| T0.1 | Visual Studio 2022, CMake y Git instalados. Pamplejuce clonado, compilando, abriendo en standalone y en Reaper. |
-| T0.2 | VoiceMeeter Banana instalado (VB-CABLE como plan B). Cadena micro → app → cable → Discord montada. |
-| T0.3 | **Medir la latencia round-trip real** con un click y grabación en bucle, usando un passthrough puro. |
+| N0.1 | Instalar una build de `onnxruntime-gpu` con kernels sm_120 (las de la comunidad; la oficial de PyPI no sirve). |
+| N0.2 | Ejecutar `tools/n0-spike/check_gpu.py`. Verificar que `CUDAExecutionProvider` **aparece y se usa de verdad**, no que esté sólo listado. |
+| N0.3 | Instalar `w-okada/voice-changer`, cargar un modelo cualquiera y **oírlo**. Medir la latencia percibida y anotar si es tolerable al conversar. |
 
-> **Puerta M0 — si no consigues ≤ 35 ms con passthrough puro, el proyecto cambia de forma. No se
-> sigue programando: se rediseña.** Este es el mayor riesgo del proyecto y por eso va primero.
+> **Puerta N0.** Dos condiciones: (a) CUDA carga de verdad y una inferencia tarda menos de ~80 ms;
+> (b) al oírlo, el retardo te parece tolerable para conversar. Si falla (a), el Modo Identidad no
+> existe en esta máquina. Si falla (b), el proyecto vuelve a ser el Modo Cuerpo y te ahorras dos
+> meses.
+
+### M0 — Viabilidad de audio · 1 semana
+
+Entorno de compilación, ruteo de Windows montado, y **medición de la latencia round-trip real** con
+passthrough puro. Detalle en [`routing-windows.md`](routing-windows.md).
+
+> **Puerta M0.** Sin ≤ 35 ms de passthrough puro, ningún modo llega a su presupuesto. Rediseñar,
+> no seguir programando.
 
 ### M1 — Andamiaje · 1 semana
 
-T1.1 Proyecto propio desde Pamplejuce, renombrado, targets VST3 + Standalone ·
-T1.2 APVTS con dos parámetros (gain, bypass) y UI mínima ·
-T1.3 CI verde: build + format + tests + pluginval ·
-T1.4 **Test de RT-safety funcionando** sobre un `processBlock` trivial.
-**Entregable audible:** pasas tu voz a Discord con control de volumen.
+Proyecto compilando, APVTS, UI mínima, CI verde, test de RT-safety funcionando.
+**Sale:** tu voz llega a Discord con control de volumen.
 
-### M2 — Infraestructura STFT · 1–2 semanas · *la parte difícil*
+### M2 — Troceado, solape y seguridad · 1–2 semanas · **compartido por ambos modos**
 
-T2.1 `StftEngine`: buffers circulares, ventana Hann, hop N/4 ·
-T2.2 TDD hasta verde del **test 1** (reconstrucción perfecta) ·
-T2.3 Manejo de bloques arbitrarios (**test 6**) ·
-T2.4 `SafetyLimiter` con TDD (**test 5**, criticidad ALTA) integrado al final de la cadena.
-**Entregable:** passthrough que va y vuelve del dominio de la frecuencia sin que se note.
+Aquí está el trabajo que sirve a los dos modos, y por eso no se salta:
 
-### M3 — Envolvente espectral · 1 semana · **el laboratorio**
+| Tarea | Para qué sirve |
+|---|---|
+| T2.1 · Buffers circulares, acumulación por hop, overlap-add | Modo Cuerpo **y** troceado del Modo Identidad |
+| T2.2 · Test 1 (reconstrucción perfecta) hasta verde | Demuestra que las costuras no suenan |
+| T2.3 · Test 6 (bloques arbitrarios) | Los hosts entregan tamaños irregulares |
+| T2.4 · `SafetyLimiter` con TDD | Protege tu oído en los dos modos |
 
-T3.1 `SpectralEnvelope::estimate` por cepstrum y liftrado ·
-T3.2 `SpectrumView` con espectro + envolvente superpuesta, vía FIFO lock-free ·
-T3.3 `PitchDetector` y lectura de F0 en pantalla ·
-T3.4 Marcadores F1/F2/F3.
-**Entregable:** dices "iiii" y "aaaa" y **ves las formantes moverse**. Aquí es donde entiendes la
-voz — antes incluso de poder modificarla.
+**Sale:** passthrough que va y vuelve por ventanas sin que se note. El problema de coser trozos de
+audio sin artefactos, resuelto a mano — que es exactamente el problema de las costuras del modelo
+neuronal.
 
-### M4 — Desplazamiento de tono · 1–2 semanas
+### N1 — El puente · 1–2 semanas
 
-T4.1 `PhaseVocoder`: avance de fase, unwrapping, síntesis ·
-T4.2 TDD del **test 3** ·
-T4.3 Bloqueo de fase por picos, comparando A/B contra la versión sin bloqueo ·
-T4.4 Suavizado de parámetros.
-**Entregable:** cambias tu tono. Notarás el efecto chipmunk — y ahora sabrás exactamente por qué.
+| Tarea | Salida |
+|---|---|
+| N1.1 | Proceso `doble-infer` en Python: carga un modelo ONNX y expone una función de conversión. |
+| N1.2 | Ring buffer en memoria compartida entre C++ y Python, con marca de tiempo por chunk (`FR-33`). |
+| N1.3 | Hilo trabajador en C++ que habla con la memoria compartida. **El hilo de audio nunca lo hace** (`FR-34`). |
+| N1.4 | Arranque y supervisión del proceso hijo; si muere, el audio sigue (`FR-32`). |
 
-### M5 — Formantes independientes · 1 semana · **la tesis**
+**Sale:** tu voz sale convertida. Con clicks y con retardo, pero convertida.
 
-T5.1 `SpectralEnvelope::warp` con interpolación en frecuencia ·
-T5.2 Separar residuo y envolvente antes del shift, recombinar después ·
-T5.3 TDD del **test 4** ·
-T5.4 Conmutador FFT 1024 / 2048 y decisión sobre el valor por defecto (ADR-003).
-**Entregable:** suenas grave sin sonar hueco, y agudo sin sonar a ardilla. **Aquí el proyecto
-cumple su razón de ser.**
+### N2 — Coser las costuras · 1 semana
 
-### M6 — Carácter y usabilidad · 1 semana
+| Tarea | Salida |
+|---|---|
+| N2.1 | Crossfade entre chunks consecutivos (`FR-37`). Es lo que quita los clicks. |
+| N2.2 | Gestión de contexto: cuánto audio previo necesita el modelo para no cortar palabras. |
+| N2.3 | Plazo por chunk y descarte de lo que llega tarde (`FR-35`). Encolar produce desfase acumulado. |
+| N2.4 | Fallback a seco con crossfade cuando se pierde un bloque (`FR-36`). |
 
-T6.1 `BreathGenerator` con ruido conformado por la envolvente · T6.2 Jitter de F0 ·
-T6.3 Bypass A/B con compensación de latencia · T6.4 Presets JSON y cinco de fábrica documentados ·
-T6.5 Medidor de carga y contador de xruns.
-**Entregable:** la herramienta que realmente usas.
+**Sale:** suena limpio. **Este es el hito que decide si el proyecto es usable.**
+
+### N3 — Voces y control · 1 semana
+
+Biblioteca de modelos conmutable en caliente (`FR-39`) · desplazamiento de tono previo a la
+inferencia (`FR-42`) · verificación de CUDA al arrancar con aviso visible (`FR-40`) · conmutador
+entre Modo Cuerpo y Modo Identidad.
+
+**Sale:** eliges personaje de una lista y hablas. **Aquí el proyecto cumple su objetivo.**
+
+### N4 — Latencia y afinado · 1 semana
+
+Barrido de tamaño de chunk contra calidad (`FR-38`) · optimizaciones de ONNX (fp16, IO binding,
+grafo optimizado) · medidores de latencia real, bloques perdidos y VRAM (`FR-41`) · sesión larga de
+uso real cazando dropouts.
+
+**Sale:** la cifra de latencia final y la decisión de dónde te quedas en el compromiso.
+
+### M3 – M5 — Modo Cuerpo completo · **opcional, en paralelo**
+
+`SpectralEnvelope` y el espectro en vivo (M3) · `PhaseVocoder` y desplazamiento de tono (M4) ·
+formantes independientes (M5). Ya no bloquean nada. Dos razones para hacerlos igualmente: son la
+única vía por debajo de 35 ms, y `PitchDetector` de M3 **también le sirve al Modo Identidad**.
 
 ### M7 — Cuaderno y cierre · 3 días
 
-T7.1 `docs/dsp-notes.md` con capturas de espectro antes/después de cada parámetro ·
-T7.2 README con la guía de ruteo paso a paso · T7.3 ADRs cerrados.
-**Entregable:** el conocimiento queda escrito, no sólo en tu cabeza.
-
-### Paralelizable
-`T3.2` (vista del espectro) puede avanzar con datos sintéticos mientras `T3.1` está en curso.
-`T7.x` conviene irlo escribiendo desde M3, no dejarlo al final.
+`dsp-notes.md`, README con la guía de ruteo, ADRs cerrados.
 
 ---
 

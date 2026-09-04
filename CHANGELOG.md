@@ -25,3 +25,24 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ### Cambiado
 - ADR-001 enmendado: se descarta Pamplejuce como punto de partida a favor de un CMake propio.
   Razón en `docs/02-ADRs.md`.
+
+### Cambiado — 2026-09-04 · el proyecto pasa a llamarse **Doble** y amplía su alcance
+- **Objetivo principal nuevo:** clonado de voz en tiempo real (Modo Identidad). El modulador DSP
+  original se conserva como Modo Cuerpo, la única vía por debajo de 35 ms.
+- ADR-006: dos modos, con la arquitectura de fallback que los hace un solo producto.
+- ADR-007: la inferencia vive en un proceso Python aparte, no dentro del plugin. Las builds de
+  ONNX Runtime con kernels Blackwell son wheels de Python; compilar la vía C++ desde fuente no
+  compensa.
+- PRD v0.2.0: Goals reordenados, métricas nuevas, `FR-32` a `FR-42`, riesgos de la vía neuronal.
+- Plan reordenado. Camino crítico: N0 → M0 → M1 → M2 → N1 → N2 → N3 → N4.
+  **M4 y M5 dejan de ser prerrequisito y pasan a opcionales.**
+- Añadido `tools/n0-spike/check_gpu.py`.
+- Repositorio renombrado de `modulador-voz` a `doble`.
+
+### Hardware verificado — 2026-09-04
+NVIDIA GeForce RTX 5060 Laptop · 8 GB VRAM · **compute capability 12.0 (Blackwell, sm_120)** ·
+driver 572.97 · AMD Ryzen 7 260 (8C/16T) · 31 GB RAM.
+
+**Consecuencia:** el `onnxruntime-gpu` oficial de PyPI sólo trae kernels hasta sm_89/sm_90. En esta
+tarjeta el proveedor CUDA no carga y **cae a CPU en silencio**, sin error. Es el riesgo número uno
+del Modo Identidad y lo que verifica el spike N0.

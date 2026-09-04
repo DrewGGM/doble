@@ -1,9 +1,17 @@
-# Modulador de Voz
+# Doble
 
-Modulador de voz en tiempo real que separa lo que hacen las **cuerdas vocales** de lo que hace el
-**tracto vocal**, y te deja mover cada uno por su lado mientras lo ves en pantalla.
+Un *doble de voz* en tiempo real. Dos modos: sonar como **otra persona** (conversion neuronal en
+GPU) o como **otro cuerpo** (DSP fuente-filtro, por debajo de 35 ms).
 
-C++17 · JUCE 8 · Windows 11 · Standalone + VST3 · presupuesto de latencia ≤ 35 ms
+C++17 · JUCE 8 · Python + ONNX Runtime · Windows 11 · Standalone + VST3
+
+| | **Modo Identidad** *(principal)* | **Modo Cuerpo** |
+|---|---|---|
+| Que cambia | Quien parece que habla | El tamano aparente de tu aparato fonador |
+| Como | Modelo RVC en la RTX 5060 | DSP determinista, tono y formantes separados |
+| Latencia | ~120-150 ms | <= 35 ms |
+| Necesita | GPU + toolchain sm_120 | Nada |
+| Lo entiendes | Caja negra | Entero, linea a linea |
 
 ---
 
@@ -19,8 +27,12 @@ C++17 · JUCE 8 · Windows 11 · Standalone + VST3 · presupuesto de latencia �
 
 ## Por qué existe
 
-Cuando un modulador comercial te baja el tono cinco semitonos, suenas a monstruo hueco. Cuando te
-lo sube, suenas a ardilla. No es falta de calidad: es que mueven *todo el espectro a la vez*.
+El objetivo es sonar como un personaje concreto en Discord, en vivo. Eso pide conversión neuronal,
+y la conversión neuronal cuesta ~150 ms — demasiado para algunos usos. De ahí el segundo modo.
+
+El Modo Cuerpo resuelve un problema distinto y más viejo: cuando un modulador comercial te baja el
+tono cinco semitonos, suenas a monstruo hueco; cuando te lo sube, suenas a ardilla. No es falta de
+calidad: es que mueven *todo el espectro a la vez*.
 
 En un aparato fonador real son dos cosas distintas:
 
@@ -36,7 +48,7 @@ Diseño completo: **[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md)**.
 
 ## Estado
 
-**M0 — spike de viabilidad.** Nada funciona todavía, y es deliberado.
+**N0 — spike neuronal.** Nada funciona todavía, y es deliberado.
 
 Este repositorio es el andamiaje de M1 más los tests de M2 escritos **en rojo**, como exige la
 disciplina de TDD del blueprint (§5): los tests se escriben primero, se ven fallar, y luego se
@@ -52,6 +64,9 @@ implementa hasta verde.
 | `PitchDetector` | Sólo interfaz · **M3** |
 | `PhaseVocoder` | Sólo interfaz · **M4** |
 | `BreathGenerator` | Sólo interfaz · **M6** |
+| `InferenceBridge` (Modo Identidad) | Sin escribir · **N1** |
+| `doble-infer` (Python) | Sin escribir · **N1** |
+| `tools/n0-spike/check_gpu.py` | **Listo para ejecutar** — es tu siguiente paso |
 
 > **Nada de este código ha sido compilado.** Se escribió como base de partida, no como algo que
 > funcione. La primera tarea real es hacer que compile — ver más abajo.
@@ -59,8 +74,8 @@ implementa hasta verde.
 ## Empezar
 
 ```bash
-git clone --recursive https://github.com/DrewGGM/modulador-voz.git
-cd modulador-voz
+git clone --recursive https://github.com/DrewGGM/doble.git
+cd doble
 
 # Si clonaste sin --recursive:
 git submodule update --init --recursive
@@ -83,20 +98,24 @@ Espera ver rojo. Es el punto de partida correcto.
 
 ## Cómo trabajar en esto
 
-El orden está en [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6. En resumen:
+El orden está en [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6. Camino crítico:
 
-1. **M0** — Que compile. Montar el ruteo de audio de Windows y **medir la latencia real**
-   con un passthrough puro. Ver [`docs/routing-windows.md`](docs/routing-windows.md).
-   Si no baja de 35 ms, el proyecto se rediseña antes de escribir DSP.
+0. **N0** — *Empieza aquí.* `python tools/n0-spike/check_gpu.py`. Verificar que CUDA carga de
+   verdad en la RTX 5060 (Blackwell rompe el `onnxruntime-gpu` oficial). Luego instalar
+   w-okada/voice-changer y **oír** RVC para decidir si 150 ms te sirven. **2-3 horas.**
+1. **M0** — Que compile. Ruteo de Windows y **medir la latencia real** con passthrough puro.
+   Ver [`docs/routing-windows.md`](docs/routing-windows.md).
 2. **M1** — Andamiaje verde: CI pasando, test de RT-safety funcionando.
-3. **M2** — `StftEngine` y `SafetyLimiter` con TDD, hasta que los tests 1, 2, 5 y 6 estén verdes.
-4. **M3** — `SpectralEnvelope` y la vista del espectro. *Aquí es donde empiezas a ver la voz.*
-5. **M4** — `PhaseVocoder`. Tono.
-6. **M5** — Formantes independientes. **La razón de ser del proyecto.**
-7. **M6** — Aliento, jitter, presets, medidores.
-8. **M7** — Cuaderno y cierre.
+3. **M2** — Troceado, solape y limitador con TDD. **Sirve a los dos modos.**
+4. **N1** — El puente: proceso Python, memoria compartida, hilo trabajador.
+5. **N2** — Coser las costuras: crossfade, plazos, fallback a seco. *Decide si es usable.*
+6. **N3** — Biblioteca de voces y conmutador de modo. **Aquí se cumple el objetivo.**
+7. **N4** — Afinado de latencia y medidores.
 
-Cada milestone termina en algo audible el mismo día.
+**Opcional, en paralelo:** M3-M5 completan el Modo Cuerpo. Ya no bloquean nada — pero
+`PitchDetector` de M3 también le sirve al Modo Identidad.
+
+Cada hito termina en algo audible el mismo día.
 
 ## Las reglas que no se rompen
 
@@ -118,15 +137,21 @@ silencio todos los presets y automatizaciones existentes.
 | Documento | Qué contiene |
 |---|---|
 | [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) | Arquitectura, baseline de ingeniería, estrategia de tests, plan de 8 hitos |
-| [`docs/01-PRD.md`](docs/01-PRD.md) | 31 requisitos funcionales, casos borde, métricas, riesgos |
-| [`docs/02-ADRs.md`](docs/02-ADRs.md) | Las 5 decisiones de arquitectura, con las alternativas rechazadas |
+| [`docs/01-PRD.md`](docs/01-PRD.md) | 42 requisitos funcionales, casos borde, métricas, riesgos |
+| [`docs/02-ADRs.md`](docs/02-ADRs.md) | Las 7 decisiones de arquitectura, con las alternativas rechazadas |
 | [`docs/dsp-notes.md`](docs/dsp-notes.md) | **El cuaderno de acústica.** Se escribe conforme avanzas |
 | [`docs/routing-windows.md`](docs/routing-windows.md) | Guía de ruteo de audio y medición de latencia (M0) |
 
-## Privacidad
+## Privacidad y uso responsable
 
-Captura el micrófono. No escribe audio a disco, no abre ninguna conexión de red, no tiene
-telemetría. Las grabaciones locales están en `.gitignore` para que no acaben en el repo por
+Captura el micrófono. **Todo el procesado es local** — el modelo corre en tu GPU, no hay API en la
+nube. No escribe audio a disco, no abre ninguna conexión de red, no tiene telemetría. Fue una
+decisión deliberada frente a usar un servicio como ElevenLabs: un modulador siempre encendido con
+API en la nube significa subir cada conversación a un tercero.
+
+Sobre clonar voces: uso personal, entre gente que sabe que eres tú. Hacer pasar una voz clonada
+por auténtica es fraude y tiene exposición legal — y los personajes de ficción los interpretan
+actores reales. Las grabaciones locales están en `.gitignore` para que no acaben en el repo por
 accidente.
 
 ## Licencia

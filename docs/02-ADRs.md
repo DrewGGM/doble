@@ -7,6 +7,8 @@
 | ADR-003 | N = 1024 / H = 256 como punto de latencia por defecto | Aceptada | 2026-09-03 |
 | ADR-004 | APVTS + atómicos como única frontera UI ↔ audio | Aceptada | 2026-09-03 |
 | ADR-005 | App standalone + cable virtual como ruta de entrega | Aceptada | 2026-09-03 |
+| ADR-006 | Dos modos: Cuerpo (DSP) e Identidad (neuronal) | Aceptada | 2026-09-04 |
+| ADR-007 | Inferencia en un proceso Python aparte, no dentro del plugin | Aceptada | 2026-09-04 |
 
 ---
 
@@ -275,3 +277,138 @@ mantiene como target secundario para usarlo dentro de Reaper u OBS.
    como ruta secundaria porque el target VST3 sale gratis.
 3. **Integración directa con la API de Discord** — Discord no expone ninguna API de procesado de
    audio de entrada. Técnicamente imposible.
+
+## ADR-006: Dos modos — Cuerpo (DSP) e Identidad (neuronal)
+
+### Contexto
+
+El objetivo del proyecto cambió el 2026-09-04. El PRD original perseguía un modulador que
+cambiara el timbre de la voz conservando la identidad del hablante. El objetivo real, una vez
+explorado, es **sonar como un personaje concreto en tiempo real** — clonado de voz.
+
+Eso obliga a revisar el ADR-002, que rechazó explícitamente la conversión neuronal por dos
+razones: exige GPU y es una caja negra que no enseña acústica. Ambas siguen siendo ciertas. Lo que
+cambió no son los hechos, sino el peso relativo de los objetivos: el objetivo 1 (una herramienta
+que use de verdad) pasó por delante del objetivo 2 (entender el mecanismo).
+
+Hardware verificado en la máquina de destino: **NVIDIA GeForce RTX 5060 Laptop, 8 GB VRAM,
+compute capability 12.0 (Blackwell)**, AMD Ryzen 7 260 de 8 núcleos, 31 GB de RAM.
+
+### Decisión
+
+Un solo producto, **Doble**, con dos modos seleccionables:
+
+| | **Modo Cuerpo** | **Modo Identidad** |
+|---|---|---|
+| Qué cambia | El tamaño aparente del aparato fonador | Quién parece que habla |
+| Cómo | DSP fuente–filtro determinista | Conversión neuronal tipo RVC en GPU |
+| Latencia | ≤ 35 ms | ~120–150 ms en el mejor caso |
+| Hardware | Cualquiera | RTX 5060 + toolchain sm_120 |
+| Comprensible | Entero, línea a línea | Caja negra |
+
+**El Modo Identidad pasa a ser el objetivo principal.** El Modo Cuerpo se mantiene porque es la
+única opción por debajo de 35 ms y porque su infraestructura de troceado y solape es compartida.
+
+### Consecuencias
+
+**Positivas**
+- El objetivo declarado y el producto vuelven a coincidir. Un plan que persigue algo distinto de
+  lo que el usuario quiere se abandona, por bueno que sea.
+- Los dos modos comparten la mitad no trivial de la ingeniería: E/S de audio, buffers circulares,
+  troceado, costuras, limitador de seguridad, ruteo a cable virtual.
+- El detector de F0 de M3 sirve a los dos: la conversión neuronal también necesita F0.
+- El Modo Cuerpo da una opción utilizable mientras el neuronal no esté listo, y una alternativa
+  real cuando 150 ms sean demasiados.
+
+**Negativas**
+- Dos lenguajes en el mismo producto: C++ para el audio, Python para la inferencia (ver ADR-007).
+- El objetivo 2 del PRD (entender el mecanismo) queda cubierto sólo por el Modo Cuerpo. Del Modo
+  Identidad no se aprende acústica: se aprende a integrar un modelo.
+- La métrica de latencia del PRD deja de ser única. Ahora hay dos presupuestos.
+
+**Riesgos**
+- **El principal:** `onnxruntime-gpu` oficial de PyPI no incluye kernels sm_120. En una Blackwell
+  el proveedor CUDA no carga y **cae a CPU en silencio** — sin error, cincuenta veces más lento,
+  aparentando funcionar. Mitigación: el spike **N0** verifica que `CUDAExecutionProvider` carga de
+  verdad antes de escribir nada.
+- Clonar la voz de una persona real para hacerla pasar por auténtica es fraude y tiene exposición
+  legal. Uso personal entre gente que sabe que eres tú: sin problema. La frontera es si alguien
+  puede creerse que es la persona real. Queda documentado, no se implementa ninguna salvaguarda
+  técnica porque el proyecto no se distribuye.
+
+### Alternativas consideradas
+
+1. **Sólo DSP, como el PRD original.** Rechazada: no alcanza el objetivo real. Ningún ajuste de
+   tono y formantes hace que suenes como una persona concreta.
+2. **Sólo neuronal, tirar el DSP.** Rechazada por poco margen. Habría sido defendible, pero deja
+   sin respuesta el caso de ≤ 35 ms y tira la infraestructura de audio, que hay que construir
+   igualmente. El coste marginal de conservar el Modo Cuerpo, una vez existe M2, es bajo.
+3. **Usar w-okada/voice-changer y no construir nada.** Rechazada como proyecto, **recomendada como
+   paso previo**: instalarlo esta semana responde si el resultado gusta antes de invertir meses.
+   No se construye para reemplazarlo, se construye para tener control sobre la latencia, el
+   ruteo, el fallback y la interfaz.
+4. **API de ElevenLabs.** Rechazada para uso en vivo: suma ida y vuelta de red a la inferencia, se
+   paga por minuto, y sube a un tercero todo lo que digas en cada llamada. El PRD exige cero
+   conexiones de red.
+
+---
+
+## ADR-007: Inferencia en un proceso Python aparte, no dentro del plugin
+
+### Contexto
+
+La primera intuición fue cargar el modelo con la API C++ de ONNX Runtime dentro del propio plugin
+JUCE: sin IPC, sin segundo proceso, latencia mínima. Al investigar el soporte de Blackwell esa vía
+resultó mucho más cara de lo esperado.
+
+Las builds de ONNX Runtime con kernels sm_120 que existen hoy son **wheels de Python** publicadas
+por la comunidad. Para la vía C++ habría que compilar ONNX Runtime desde fuente con CUDA 13 en
+Windows — horas de toolchain, y con cero experiencia previa en C++ es donde el proyecto muere.
+
+### Decisión
+
+Dos procesos con una frontera limpia:
+
+```
+doble-audio  (C++ / JUCE)          doble-infer  (Python)
+  hilo de audio, tiempo real    ←→   onnxruntime-gpu (build sm_120)
+  buffers, troceado, costuras        modelo RVC, extracción de F0
+  limitador, UI, ruteo               inferencia en la RTX 5060
+              │                              │
+              └──── memoria compartida ──────┘
+                    (ring buffer, ~1–2 ms)
+```
+
+El coste de la IPC —uno o dos milisegundos con memoria compartida— es despreciable al lado de los
+120 ms de inferencia. Optimizar ahí sería optimizar el 1 % del presupuesto.
+
+**El hilo de audio nunca habla con Python.** Empuja a un FIFO lock-free y sigue. Un hilo
+trabajador del lado C++ es el único que toca la memoria compartida.
+
+### Consecuencias
+
+**Positivas**
+- Se usan las wheels sm_120 de la comunidad tal cual, sin compilar nada.
+- Iterar sobre el modelo, la extracción de F0 o el preprocesado no requiere recompilar el plugin.
+- Si el proceso de inferencia se cae o se cuelga, el audio **no se corta**: el lado C++ detecta el
+  plazo incumplido y cae a la señal seca. Un fallo de la GPU deja de ser un fallo de audio.
+- Permite sustituir el motor de inferencia más adelante sin tocar el lado de audio.
+
+**Negativas**
+- Dos lenguajes, dos entornos, dos formas de fallar. Hay que arrancar y supervisar un proceso hijo.
+- Python en la cadena obliga a vigilar el recolector de basura: una pausa larga se traduce en un
+  bloque perdido. Se mitiga con el fallback, no se elimina.
+- Empaquetar es más incómodo. Irrelevante: el proyecto no se distribuye.
+
+**Riesgos**
+- Sincronización entre procesos mal hecha = clicks o desfase acumulado. Mitigación: el ring buffer
+  compartido lleva marca de tiempo y el lado C++ descarta lo que llegue tarde en vez de encolarlo.
+
+### Alternativas consideradas
+
+1. **ONNX Runtime C++ en proceso.** Sigue siendo la opción de menor latencia y queda como
+   optimización posterior si N4 demuestra que la IPC estorba — cosa que no se espera. Rechazada
+   ahora por el coste de compilar ORT con CUDA 13 para sm_120.
+2. **TorchScript / PyTorch C++ (LibTorch).** Mismo problema de Blackwell, y binarios enormes.
+3. **Servidor HTTP local en vez de memoria compartida.** Rechazada: serializar audio a HTTP añade
+   milisegundos y jitter por nada, cuando ambos procesos están en la misma máquina.
