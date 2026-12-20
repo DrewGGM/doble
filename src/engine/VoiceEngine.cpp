@@ -29,7 +29,7 @@ void VoiceEngine::prepare (double sampleRate, int maxBlockSize)
 
 void VoiceEngine::prepare (double sampleRate, int maxBlockSize, const ChunkLayout& identityLayout)
 {
-    stft.prepare();
+    body.prepare (sampleRate, StftEngine::kDefaultFftOrder);
     identity.prepare (identityLayout);
     limiter.prepare (sampleRate);
     inputFadeStep = 1000.0f / (SafetyLimiter::kFadeInMs * static_cast<float> (sampleRate));
@@ -39,7 +39,7 @@ void VoiceEngine::prepare (double sampleRate, int maxBlockSize, const ChunkLayou
 
     // El camino seco se retrasa exactamente la latencia del STFT, para que
     // la mezcla y el bypass A/B no salten en el tiempo (FR-27).
-    dryDelay.assign (static_cast<size_t> (stft.getLatencySamples()), 0.0f);
+    dryDelay.assign (static_cast<size_t> (body.getLatencySamples()), 0.0f);
     dryScratch.assign (static_cast<size_t> (std::max (1, maxBlockSize)), 0.0f);
     identityScratch.assign (dryScratch.size(), 0.0f);
     reset();
@@ -56,7 +56,7 @@ void VoiceEngine::reset() noexcept
 
 void VoiceEngine::resetSignalPath() noexcept
 {
-    stft.reset();
+    body.reset();
     identity.flush();
     limiter.reset();
     inputFade = 0.0f;
@@ -127,7 +127,7 @@ void VoiceEngine::processChunk (float* samples,
     // fundido y el anillo del Modo Identidad nunca se queda sin entrada.
     std::copy (samples, samples + numSamples, identityScratch.begin());
     identity.process (identityScratch.data(), numSamples, params.bypass);
-    processBody (samples, numSamples);
+    processBody (samples, numSamples, params.cepstralOrder);
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -141,10 +141,10 @@ void VoiceEngine::processChunk (float* samples,
     limiter.process (samples, numSamples);
 }
 
-void VoiceEngine::processBody (float* samples, int numSamples) noexcept
+void VoiceEngine::processBody (float* samples, int numSamples, int cepstralOrder) noexcept
 {
     delayDry (samples, numSamples);
-    stft.process (samples, numSamples);
+    body.process (samples, numSamples, cepstralOrder);
 
     for (int i = 0; i < numSamples; ++i)
     {

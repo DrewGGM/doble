@@ -1,0 +1,63 @@
+#include "BodyMode.h"
+
+#include <complex>
+
+namespace mv
+{
+BodyMode::BodyMode()
+    : stft (std::make_unique<StftEngine>()),
+      envelope (std::make_unique<SpectralEnvelope> (StftEngine::kDefaultFftOrder)),
+      spectrum ((1 << kMaxFftOrder) / 2 + 1)
+{
+}
+
+void BodyMode::prepare (double sampleRate, int fftOrder)
+{
+    jassert (fftOrder <= kMaxFftOrder);
+
+    // El FFT de cada etapa se crea con su tamaño: cambiar N es crear otros.
+    if (stft->getFftSize() != (1 << fftOrder))
+    {
+        stft = std::make_unique<StftEngine> (fftOrder);
+        envelope = std::make_unique<SpectralEnvelope> (fftOrder);
+    }
+    stft->prepare();
+    envelope->prepare();
+    pitchDetector.prepare (sampleRate);
+
+    const auto numBins = static_cast<size_t> (stft->getNumBins());
+    magnitudes.assign (numBins, 0.0f);
+    envelopeIn.assign (numBins, 0.0f);
+    reset();
+}
+
+void BodyMode::reset() noexcept
+{
+    stft->reset();
+    pitchDetector.reset();
+}
+
+void BodyMode::process (float* samples, int numSamples, int cepstralOrder) noexcept
+{
+    order = cepstralOrder;
+    pitchDetector.process (samples, numSamples);
+    stft->process (samples, numSamples, &BodyMode::processFrame, this);
+}
+
+void BodyMode::processFrame (juce::dsp::Complex<float>* bins, int numBins, void* self) noexcept
+{
+    static_cast<BodyMode*> (self)->transform (bins, numBins);
+}
+
+void BodyMode::transform (juce::dsp::Complex<float>* bins, int numBins) noexcept
+{
+    for (int k = 0; k < numBins; ++k)
+        magnitudes[static_cast<size_t> (k)] = std::abs (bins[k]);
+
+    envelope->estimate (magnitudes.data(), envelopeIn.data(), order);
+
+    spectrum.push (magnitudes.data(), envelopeIn.data(), envelopeIn.data(), numBins,
+                   pitchDetector.getF0(), 1.0f);
+}
+
+} // namespace mv

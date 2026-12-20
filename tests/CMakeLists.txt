@@ -14,6 +14,8 @@ set(MV_CORE_TEST_SOURCES
     RtSafetyGlobals.cpp
     StftEngineTests.cpp
     SafetyLimiterTests.cpp
+    SpectralEnvelopeTests.cpp
+    PitchDetectorTests.cpp
     VoiceEngineTests.cpp
     IdentityStreamTests.cpp
     SharedMemoryChannelTests.cpp

@@ -26,20 +26,32 @@ namespace mv
     empieza a capturar armónicos y contamina el residuo. 40 es el punto de
     partida, no un dogma — muévelo y escucha.
 
-    NO IMPLEMENTADO TODAVÍA · M3 · T3.1
+    La curva que sale es la media del espectro en escala logarítmica, no su
+    contorno superior: los armónicos quedan por encima y los valles entre
+    ellos por debajo. Por eso el residuo (espectro / envolvente) es un peine
+    que oscila alrededor de 1.
 */
 class SpectralEnvelope
 {
 public:
-    static constexpr int kDefaultCepstralOrder = 40;
+    static constexpr int kDefaultCepstralOrder = 60;
 
-    void prepare (int fftSize);
+    /** El logaritmo de 0 no existe: en silencio la envolvente baja hasta
+        aquí (−180 dB), nunca a −∞ ni a NaN. */
+    static constexpr float kMagnitudeFloor = 1.0e-9f;
+
+    explicit SpectralEnvelope (int fftOrder);
+
+    /** Reserva todo. Después, estimate() no asigna. */
+    void prepare();
+
+    int getNumBins() const noexcept { return fftSize / 2 + 1; }
 
     /** Estima la envolvente a partir de las magnitudes de la STFT.
-        magnitudes y envelopeOut tienen numBins = fftSize/2 + 1 elementos. */
+        magnitudes y envelopeOut tienen getNumBins() elementos. El orden se
+        recorta a lo que cabe en la trama. */
     void estimate (const float* magnitudes,
                    float* envelopeOut,
-                   int numBins,
                    int cepstralOrder = kDefaultCepstralOrder) noexcept;
 
     /** Reescala la envolvente sobre el eje de frecuencia.
@@ -52,12 +64,20 @@ public:
         esta función sobre la envolvente. Son independientes por construcción.
 
         Interpolación lineal entre bins; en los extremos se extrapola con el
-        último valor válido para no salirse del rango (caso borde del PRD). */
+        último valor válido para no salirse del rango (caso borde del PRD).
+        envelope y envelopeOut no pueden ser el mismo array. */
     static void warp (const float* envelope, float* envelopeOut, int numBins, float ratio) noexcept;
 
+    /** Los primeros máximos locales de la envolvente a partir de firstBin:
+        las formantes F1, F2, F3... aproximadas (FR-26). Escribe sus bins en
+        peaks y devuelve cuántos encontró, como mucho maxPeaks. */
+    static int
+    findPeaks (const float* envelope, int numBins, int firstBin, int* peaks, int maxPeaks) noexcept;
+
 private:
-    std::vector<float> cepstrum;
-    std::vector<juce::dsp::Complex<float>> scratch;
+    juce::dsp::FFT fft;
+    int fftSize;
+    std::vector<float> cepstrum; // 2N floats: lo que exige juce::dsp::FFT
 };
 
 } // namespace mv

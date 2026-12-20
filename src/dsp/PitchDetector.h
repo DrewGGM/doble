@@ -1,5 +1,7 @@
 #pragma once
 
+#include <juce_dsp/juce_dsp.h>
+#include <memory>
 #include <vector>
 
 namespace mv
@@ -17,11 +19,15 @@ namespace mv
     devuelve 0 y el resto de la cadena sigue procesando la envolvente con
     normalidad. Un susurro tiene que sonar a susurro modulado, no a error.
 
-    Se usa para dos cosas, ninguna crítica:
-      · mostrar el F0 detectado y el resultante en la UI (FR-25)
-      · modular el jitter (FR-16)
+    El método es el de McLeod (NSDF): la autocorrelación de la trama
+    dividida por la energía de los dos trozos que compara, que vale 1 cuando
+    la señal se repite exactamente al cabo de τ muestras. El primer máximo
+    que llega al 90 % del más alto es el periodo; quedarse con el más alto a
+    secas confunde a menudo F0 con F0/2. La autocorrelación se calcula por
+    FFT y la posición del pico se afina con una parábola.
 
-    NO IMPLEMENTADO TODAVÍA · M3 · T3.3
+    Hoy sólo alimenta la lectura de F0 de la UI (FR-25). El aliento y el
+    jitter de M6 lo usarán; el motor no.
 */
 class PitchDetector
 {
@@ -33,20 +39,40 @@ public:
         tono (susurro, silencio, ruido). Ajústalo con tu propia voz. */
     static constexpr float kClarityThreshold = 0.35f;
 
-    void prepare (double sampleRate, int frameSize);
+    /** Reserva todo. La trama cubre al menos dos periodos de kMinF0Hz. */
+    void prepare (double sampleRate);
+    void reset() noexcept;
 
-    /** Devuelve F0 en Hz, o 0.0f si no hay tono detectable.
-        Nunca devuelve NaN. */
-    float estimate (const float* samples, int numSamples) noexcept;
+    /** Acumula entrada y analiza cada media trama. Seguro para el hilo de
+        audio. */
+    void process (const float* samples, int numSamples) noexcept;
+
+    /** F0 del último análisis en Hz, o 0 si no hay tono. Nunca NaN. */
+    float getF0() const noexcept { return f0; }
 
     /** Claridad del último análisis, 0.0 a 1.0. Útil para pintar en la UI
         cuánto se fía el detector de lo que dice. */
     float getClarity() const noexcept { return clarity; }
 
+    int getFrameSize() const noexcept { return frameSize; }
+
 private:
-    double sampleRate = 44100.0;
+    void analyse() noexcept;
+    int findPeriodPeak() const noexcept;
+
+    double sampleRate = 0.0;
+    int frameSize = 0;
+    int minLag = 0;
+    int maxLag = 0;
+    int filled = 0; // muestras recibidas desde el último análisis
+
+    std::unique_ptr<juce::dsp::FFT> fft; // de 2 · frameSize: sin solape circular
+    std::vector<float> history;          // la última trama, en orden
+    std::vector<float> spectrum;         // 4 · frameSize floats
+    std::vector<float> nsdf;
+
+    float f0 = 0.0f;
     float clarity = 0.0f;
-    std::vector<float> correlation;
 };
 
 } // namespace mv

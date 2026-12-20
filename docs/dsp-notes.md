@@ -163,6 +163,14 @@ salida en más de 1e−5. La normalización que hace falta es 1 / Σ w² = 1 / 1
 
 **Observaciones:**
 
+*Medido por los tests (2026-12-20), para contrastar con lo que veas:* con un tren de impulsos por
+un resonador, el pico de la envolvente cae a menos de un bin (47 Hz a N = 1024) del formante. Con
+orden 40 caía un bin por debajo en formantes de 500 a 1600 Hz: el suavizado cepstral trata el
+espectro como si siguiera por debajo de 0 Hz en espejo, y la imagen del formante tira de él. Por
+eso el orden por defecto es 60 (ADR-010). Con tres formantes a 700, 1800 y 2900 Hz, los
+marcadores caen a menos de 100 Hz de cada una. El detector de F0 mide un seno de 65 a 490 Hz a
+menos del 0.5 % y no se va a la octava con una voz de formante en 800 Hz.
+
 **Efecto del orden cepstral:** *(prueba 20, 40, 80 y describe qué cambia)*
 
 ---

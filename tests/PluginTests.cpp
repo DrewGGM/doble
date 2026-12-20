@@ -166,6 +166,8 @@ TEST_CASE ("Los parametros del contrato existen con su valor por defecto", "[plu
         { "mode", 0.0f, 1.0f, 1.0f },
         { "identityPitch", -24.0f, 24.0f, 0.0f },
         { "chunkMs", 0.0f, 5.0f, 2.0f },
+        // Layout v3: el laboratorio del Modo Cuerpo.
+        { "cepstralOrder", 10.0f, 100.0f, 60.0f },
     };
 
     for (const auto& e : contract)
@@ -176,7 +178,7 @@ TEST_CASE ("Los parametros del contrato existen con su valor por defecto", "[plu
         REQUIRE (parameter != nullptr);
         CHECK (parameter->getNormalisableRange().start == e.minimum);
         CHECK (parameter->getNormalisableRange().end == e.maximum);
-        CHECK (f.get (e.id) == e.defaultValue);
+        CHECK_THAT (f.get (e.id), Catch::Matchers::WithinAbs (e.defaultValue, 1.0e-4f));
     }
 }
 

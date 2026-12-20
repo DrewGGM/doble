@@ -1,5 +1,6 @@
 #include "ParameterLayout.h"
 #include "IdentityController.h"
+#include "dsp/SpectralEnvelope.h"
 
 namespace mv
 {
@@ -17,6 +18,10 @@ constexpr float kFineStep = 0.1f;
 // FR-42: acercar tu F0 al del modelo; dos octavas cubren hombre ↔ mujer ↔ niño.
 constexpr float kIdentityPitchSemitones = 24.0f;
 constexpr int kDefaultChunkIndex = 2; // 80 ms, ver IdentityController::kChunkChoicesMs
+// FR-7: de una envolvente que sólo ve la inclinación a una que empieza a
+// seguir los armónicos de las voces más agudas (ver dsp-notes, M3).
+constexpr int kMinCepstralOrder = 10;
+constexpr int kMaxCepstralOrder = 100;
 
 void addFloat (APVTS::ParameterLayout& layout,
                const char* id,
@@ -70,6 +75,11 @@ APVTS::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { ParamID::chunkMs, kIdentityLayoutVersion }, "Chunk", chunkNames,
         kDefaultChunkIndex));
+
+    // ── Laboratorio del Modo Cuerpo (layout v3) ───────────────────────
+    layout.add (std::make_unique<juce::AudioParameterInt> (
+        juce::ParameterID { ParamID::cepstralOrder, kBodyLabLayoutVersion }, "Orden cepstral",
+        kMinCepstralOrder, kMaxCepstralOrder, SpectralEnvelope::kDefaultCepstralOrder));
 
     return layout;
 }

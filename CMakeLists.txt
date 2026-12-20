@@ -69,6 +69,9 @@ add_subdirectory(libs/JUCE)
 set(MV_CORE_SOURCES
     src/dsp/StftEngine.cpp
     src/dsp/SafetyLimiter.cpp
+    src/dsp/SpectralEnvelope.cpp
+    src/dsp/PitchDetector.cpp
+    src/engine/BodyMode.cpp
     src/engine/VoiceEngine.cpp
     src/neural/IdentityStream.cpp
     src/neural/ChunkWorker.cpp
@@ -104,7 +107,8 @@ set(MV_PLUGIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/ParameterLayout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/IdentityController.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/VoiceModEditor.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/IdentityPanel.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/IdentityPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/SpectrumView.cpp)
 
 if(MV_BUILD_PLUGIN)
     juce_add_plugin(ModuladorVoz

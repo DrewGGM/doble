@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dsp/SpectralEnvelope.h"
+
 namespace mv
 {
 /**
@@ -20,6 +22,11 @@ struct EngineParameters
     /** Razón de desplazamiento de formantes. 1.0 = sin cambio.
         Independiente de pitchRatio. Actúa sobre EL FILTRO. */
     float formantRatio = 1.0f;
+
+    /** Coeficientes cepstrales que forman la envolvente (FR-7). No altera
+        la señal mientras nada se mueva: sólo decide dónde se corta entre
+        fuente y filtro. */
+    int cepstralOrder = SpectralEnvelope::kDefaultCepstralOrder;
 
     /** Mezcla de aliento, 0.0 a 1.0. Ruido conformado por la
         envolvente actual, nunca ruido blanco plano (FR-15). */

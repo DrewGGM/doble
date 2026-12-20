@@ -223,7 +223,8 @@ CTest): busca nombres prohibidos en el código, sin comentarios, de `src/dsp/`, 
 - [x] Cero `new` / `delete` / `malloc` en `processBlock` — incluye `std::vector::push_back` y
       `resize`, `std::string`, y `std::function` con captura grande. *`new` (también el alineado):
       la trampa de asignaciones sobre `processBlock` (también al soltar el pánico), `VoiceEngine`,
-      `StftEngine` e `IdentityStream`. `malloc`, `calloc` y `realloc`: `RtRules.cmake`.*
+      `StftEngine`, `IdentityStream` y cada etapa del Modo Cuerpo. `malloc`, `calloc` y
+      `realloc`: `RtRules.cmake`.*
 - [x] Cero mutex, locks o variables de condición. *`RtRules.cmake`. Excepción documentada en
       ADR-008: el `SpinLock` nunca disputado del FFT de JUCE.*
 - [x] Cero E/S de archivo. Cero `DBG()` y cero logging. *`RtRules.cmake`.*
@@ -242,8 +243,9 @@ CTest): busca nombres prohibidos en el código, sin comentarios, de `src/dsp/`, 
 - [x] Parámetros vía `std::atomic<float>*` cacheados en el constructor. *`RtRules.cmake` prohíbe
       `getRawParameterValue` y `getParameter` en el tramo de `processBlock`.*
 - [x] Comunicación audio → UI únicamente por `juce::AbstractFifo`. *Enmienda de ADR-004: los
-      indicadores escalares viajan por `std::atomic`. `RtRules.cmake` prohíbe en el hilo de audio
-      las llamadas a la UI de la casilla anterior.*
+      indicadores escalares viajan por `std::atomic`. Test "VoiceEngine publica espectro,
+      envolvente y F0 para la UI"; `RtRules.cmake` prohíbe en el hilo de audio las llamadas a la UI
+      de la casilla anterior.*
 
 ### 4.2 Seguridad auditiva — no negociable
 
@@ -543,6 +545,20 @@ uso real cazando dropouts.
 `SpectralEnvelope` y el espectro en vivo (M3) · `PhaseVocoder` y desplazamiento de tono (M4) ·
 formantes independientes (M5). Ya no bloquean nada. Dos razones para hacerlos igualmente: son la
 única vía por debajo de 35 ms, y `PitchDetector` de M3 **también le sirve al Modo Identidad**.
+
+**Estado M3 (2026-12-20).** Diseño en ADR-010.
+
+- [x] `SpectralEnvelope` por liftrado cepstral, orden configurable de 10 a 100, 60 por defecto
+      (FR-7). Tests: el pico cae a menos de un bin del formante (F0 de 100 a 250 Hz, formantes de
+      500 a 2500 Hz), el peine de armónicos no pasa a la envolvente, escala con la ganancia y el
+      silencio da el suelo sin NaN.
+- [x] `PitchDetector` por McLeod (FR-12): un seno de 65 a 490 Hz a menos del 0.5 %, sin
+      confundir F0 con un armónico cuando hay formante, 0 en ruido y en silencio y el mismo
+      resultado con cualquier tamaño de bloque.
+- [x] Espectro en vivo con la envolvente, F1–F3 y el F0 detectado y el resultante (FR-24 a
+      FR-26), por `SpectrumFifo` (test "VoiceEngine publica espectro, envolvente y F0 para la UI").
+- [ ] Ver tu voz en pantalla (los experimentos del cuaderno: vocales, susurro, la misma vocal a
+      distintos tonos) — **pendiente de verificación manual** (micrófono).
 
 ### M7 — Cuaderno y cierre · 3 días
 

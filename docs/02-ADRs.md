@@ -11,6 +11,7 @@
 | ADR-007 | Inferencia en un proceso Python aparte, no dentro del plugin | Aceptada · **nota 2026-12-20** | 2026-09-04 |
 | ADR-008 | Baseline de calidad aplicable con MSVC y JUCE | Aceptada | 2026-12-20 |
 | ADR-009 | Troceado, plazos y puente del Modo Identidad | Aceptada | 2026-12-20 |
+| ADR-010 | El Modo Cuerpo: envolvente, F0, tono y laboratorio | Aceptada | 2026-12-20 |
 
 ---
 
@@ -514,3 +515,41 @@ modos a la vez cuesta la STFT del Modo Cuerpo también en Identidad (poco, frent
 2. **SOLA (búsqueda de la mejor alineación en la costura), como el modo en tiempo real de RVC.**
    Aplazada: el sintetizador recibe contexto y produce cabezas coherentes con la cola anterior; si
    la escucha encuentra costuras con fase rota, se añade en el trabajador sin tocar el audio.
+
+---
+
+## ADR-010: El Modo Cuerpo: envolvente, F0, tono y laboratorio
+
+### Contexto
+ADR-002 fija la cadena fuente–filtro y ADR-003 el tamaño de trama. M3, M4 y M5 dejaban abiertos los
+detalles que sólo se deciden midiendo: el orden cepstral, cómo se estima F0 y cómo llega cada trama
+a la pantalla.
+
+### Decisión
+- **Orden cepstral 60 por defecto, no 40** (FR-7). El suavizado cepstral es una convolución
+  circular sobre el espectro par, así que la imagen de un formante al otro lado de 0 Hz tira de
+  él hacia abajo. Medido con un tren de impulsos por un resonador: con 40, el pico de la
+  envolvente cae un bin (47 Hz a N = 1024) por debajo de formantes de 500, 800 y 1600 Hz; con 60,
+  a menos de un bin para F0 de 100 a 250 Hz y formantes de 500 a 2500 Hz. 60 sigue por debajo
+  de la quefrencia del armónico más agudo que se detecta (F0 = 500 Hz son 96 muestras a 48 kHz).
+  El orden es un parámetro (`cepstralOrder`, 10 a 100) para el experimento del cuaderno.
+- **F0 por el método de McLeod** (NSDF): autocorrelación por FFT normalizada por la energía de los
+  dos tramos que compara, primer máximo que llega al 90 % del más alto y parábola para afinar.
+  Trama propia que cubre dos periodos de 60 Hz (2048 muestras a 48 kHz) y un análisis cada media
+  trama. No depende de la N de la STFT, y por debajo de una claridad de 0.35 devuelve 0.
+- **Audio → UI por `SpectrumFifo`**: un `juce::AbstractFifo` de tres tramas (espectro, envolvente
+  y envolvente desplazada, F0 y razón de tono), con la memoria reservada una vez para N = 2048.
+  Si la UI no ha recogido, la trama se descarta. F1, F2 y F3 los busca la UI sobre la envolvente,
+  fuera del hilo de audio.
+
+### Consecuencias
+**Positivas:** la envolvente que se dibuja es la que procesa el motor (ADR-002); el análisis corre
+también en Modo Identidad, así que el F0 detectado sirve para acercar el tono previo (FR-42).
+
+**Negativas:** a N = 1024 dos formantes vecinas se empujan hasta unos 100 Hz; los marcadores son
+aproximados, como dice FR-26.
+
+### Alternativas consideradas
+1. **Envolvente verdadera (*true envelope*) o LPC.** Siguen mejor los picos, pero iteran o pueden
+   volverse inestables al modificarlas (ADR-002). Quedan para el cuaderno.
+2. **YIN para F0.** Precisión parecida; McLeod sale directo de la misma autocorrelación por FFT.

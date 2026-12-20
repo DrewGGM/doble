@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IdentityPanel.h"
+#include "SpectrumView.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -9,15 +10,10 @@ namespace mv
 class VoiceModProcessor;
 
 /**
-    La ventana: el panel del Modo Identidad arriba, los seis controles del
-    Modo Cuerpo debajo, el botón de pánico (también con Esc) y el aviso de
-    fallo del limitador o de entrada saturada.
-
-    En M3 llega SpectrumView, que es donde esto se convierte en el
-    laboratorio: espectro en vivo, envolvente superpuesta, marcadores
-    F1/F2/F3 y lectura de F0. Esa vista NO leerá el estado del motor
-    directamente — consumirá un juce::AbstractFifo que llena el hilo de
-    audio (ADR-004).
+    La ventana: el panel del Modo Identidad arriba, el laboratorio en medio
+    (SpectrumView y sus controles), los seis controles del Modo Cuerpo
+    debajo, el botón de pánico (también con Esc) y el aviso de fallo del
+    limitador o de entrada saturada.
 */
 class VoiceModEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -46,8 +42,10 @@ private:
 
     VoiceModProcessor& processor;
     IdentityPanel identityPanel;
+    SpectrumView spectrumView;
 
     LabelledSlider pitch, formant, breath, jitter, dryWet, gain;
+    LabelledSlider cepstralOrder; // laboratorio: dónde se corta fuente / filtro
 
     juce::TextButton panicButton { "PANICO" };
     std::unique_ptr<ButtonAttachment> panicAttachment;

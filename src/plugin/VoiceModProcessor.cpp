@@ -17,6 +17,7 @@ VoiceModProcessor::VoiceModProcessor()
       gainParam (apvts.getRawParameterValue (ParamID::outputGain)),
       panicParam (apvts.getRawParameterValue (ParamID::panic)),
       modeParam (apvts.getRawParameterValue (ParamID::mode)),
+      cepstralOrderParam (apvts.getRawParameterValue (ParamID::cepstralOrder)),
       identity (*this, engine, apvts)
 {
 }
@@ -60,6 +61,7 @@ EngineParameters VoiceModProcessor::readParameters() const noexcept
     p.outputGain = juce::Decibels::decibelsToGain (gainParam->load());
     p.panic = panicParam->load() > 0.5f;
     p.identityMix = modeParam->load() > 0.5f ? 1.0f : 0.0f;
+    p.cepstralOrder = juce::roundToInt (cepstralOrderParam->load());
     return p;
 }
 

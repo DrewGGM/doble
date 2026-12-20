@@ -18,8 +18,12 @@ constexpr int kIndicatorRefreshHz = 10;
 
 // Geometría de la ventana, en píxeles.
 constexpr int kWidth = 760;
-constexpr int kHeight = 560;
+constexpr int kHeight = 720;
 constexpr int kIdentityHeight = 6 * 32;
+constexpr int kSpectrumHeight = 180;
+constexpr int kLabRowHeight = 28;
+constexpr int kLabLabelWidth = 120;
+constexpr int kLabGap = 8;
 constexpr int kSectionGap = 16;
 constexpr int kMargin = 16;
 constexpr int kHeaderHeight = 48;
@@ -42,9 +46,11 @@ constexpr float kSubtitleAlpha = 0.55f;
 VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     : juce::AudioProcessorEditor (&p),
       processor (p),
-      identityPanel (p)
+      identityPanel (p),
+      spectrumView (p)
 {
     addAndMakeVisible (identityPanel);
+    addAndMakeVisible (spectrumView);
 
     setUpSlider (pitch, "Tono", ParamID::pitchShift);
     setUpSlider (formant, "Formantes", ParamID::formantShift);
@@ -52,6 +58,13 @@ VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     setUpSlider (jitter, "Micro-variacion", ParamID::jitter);
     setUpSlider (dryWet, "Mezcla", ParamID::dryWet);
     setUpSlider (gain, "Volumen", ParamID::outputGain);
+    setUpSlider (cepstralOrder, "Orden cepstral", ParamID::cepstralOrder);
+    cepstralOrder.slider.setSliderStyle (juce::Slider::LinearHorizontal);
+    cepstralOrder.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, kValueBoxWidth,
+                                          kValueBoxHeight);
+    cepstralOrder.slider.setTooltip (
+        "Coeficientes que forman la envolvente: pocos la alisan, muchos siguen los armonicos");
+    cepstralOrder.label.setJustificationType (juce::Justification::centredLeft);
 
     // Codificación de color: naranja = fuente, azul = filtro.
     pitch.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
@@ -123,6 +136,7 @@ void VoiceModEditor::setUpSlider (LabelledSlider& s, const juce::String& text, c
 
     s.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     s.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, kValueBoxWidth, kValueBoxHeight);
+    s.slider.setColour (juce::Slider::textBoxTextColourId, kInk);
     addAndMakeVisible (s.slider);
 
     s.attachment = std::make_unique<SliderAttachment> (processor.apvts, paramID, s.slider);
@@ -138,8 +152,11 @@ void VoiceModEditor::paint (juce::Graphics& g)
 
     g.setColour (kInk.withAlpha (kSubtitleAlpha));
     g.setFont (juce::FontOptions (kSubtitleFontSize));
-    g.drawText ("Identidad: suena como otra persona  ·  Cuerpo: naranja = fuente, azul = filtro",
-                kMargin, kSubtitleTop, kTextWidth, kSubtitleHeight, juce::Justification::left);
+    // fromUTF8: el constructor de juce::String desde const char* lee Latin-1.
+    g.drawText (
+        juce::String::fromUTF8 (
+            "Identidad: suena como otra persona  ·  Cuerpo: naranja = fuente, azul = filtro"),
+        kMargin, kSubtitleTop, kTextWidth, kSubtitleHeight, juce::Justification::left);
 }
 
 void VoiceModEditor::resized()
@@ -154,6 +171,13 @@ void VoiceModEditor::resized()
     area.removeFromBottom (kFooterGap);
 
     identityPanel.setBounds (area.removeFromTop (kIdentityHeight));
+    area.removeFromTop (kSectionGap);
+
+    spectrumView.setBounds (area.removeFromTop (kSpectrumHeight));
+    area.removeFromTop (kLabGap);
+    auto lab = area.removeFromTop (kLabRowHeight);
+    cepstralOrder.label.setBounds (lab.removeFromLeft (kLabLabelWidth));
+    cepstralOrder.slider.setBounds (lab);
     area.removeFromTop (kSectionGap);
 
     const std::array<LabelledSlider*, 6> all { &pitch, &formant, &breath, &jitter, &dryWet, &gain };

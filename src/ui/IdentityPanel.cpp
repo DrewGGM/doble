@@ -74,6 +74,7 @@ IdentityPanel::IdentityPanel (VoiceModProcessor& p)
 
     pitchSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     pitchSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, kSliderBoxWidth, kRowHeight);
+    pitchSlider.setColour (juce::Slider::textBoxTextColourId, kInk);
     pitchSlider.setTooltip ("Acerca tu F0 al de la voz del modelo antes de inferir");
     addAndMakeVisible (pitchSlider);
     pitchAttachment =
@@ -82,6 +83,7 @@ IdentityPanel::IdentityPanel (VoiceModProcessor& p)
     tradeoffLabel.setText ("Chunk menor = menos latencia y mas artefactos; mayor = al reves.",
                            juce::dontSendNotification);
     tradeoffLabel.setColour (juce::Label::textColourId, kInk.withAlpha (kHintAlpha));
+    metersLabel.setColour (juce::Label::textColourId, kInk);
     for (auto* label : { &statusLabel, &metersLabel, &tradeoffLabel })
         addAndMakeVisible (*label);
 

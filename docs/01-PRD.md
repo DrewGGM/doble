@@ -155,7 +155,7 @@ RNNoise *(sólo tiene sentido si el micro resulta ser el cuello de botella)* · 
 **Motor DSP**
 - `FR-5:` Análisis por STFT con ventana Hann, tamaño N configurable (1024 por defecto) y salto H = N/4, cumpliendo la condición COLA de reconstrucción perfecta.
 - `FR-6:` Con todos los parámetros en identidad (pitch 0, formant 0, breath 0, jitter 0, wet 100 %), la salida reconstruye la entrada con error RMS menor que −60 dBFS.
-- `FR-7:` La envolvente espectral se estima por liftrado cepstral pasa-bajos, con orden configurable (40 coeficientes por defecto).
+- `FR-7:` La envolvente espectral se estima por liftrado cepstral pasa-bajos, con orden configurable (60 coeficientes por defecto; eran 40 hasta la medida de ADR-010).
 - `FR-8:` El residuo de excitación se obtiene dividiendo la magnitud de la STFT por la envolvente estimada, con protección contra división por cero.
 - `FR-9:` El desplazamiento de tono se aplica **sólo al residuo**, por phase vocoder con avance de fase corregido y bloqueo de fase por picos espectrales.
 - `FR-10:` El desplazamiento de formantes se aplica **sólo a la envolvente**, reescalándola sobre el eje de frecuencia por un factor independiente del de tono.

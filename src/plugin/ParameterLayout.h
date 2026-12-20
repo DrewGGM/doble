@@ -35,6 +35,9 @@ inline constexpr const char* panic = "panic";
 inline constexpr const char* mode = "mode";
 inline constexpr const char* identityPitch = "identityPitch";
 inline constexpr const char* chunkMs = "chunkMs";
+
+// Añadidos en la versión 3: el laboratorio del Modo Cuerpo.
+inline constexpr const char* cepstralOrder = "cepstralOrder";
 } // namespace ParamID
 
 /** Pista de versión de juce::ParameterID: la del layout en que nació cada
@@ -42,6 +45,7 @@ inline constexpr const char* chunkMs = "chunkMs";
     los que se añadan llevarán la versión siguiente, sin tocar los viejos. */
 inline constexpr int kFirstLayoutVersion = 1;
 inline constexpr int kIdentityLayoutVersion = 2;
+inline constexpr int kBodyLabLayoutVersion = 3;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 

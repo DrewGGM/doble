@@ -1,8 +1,8 @@
 #pragma once
 
+#include "BodyMode.h"
 #include "EngineParameters.h"
 #include "dsp/SafetyLimiter.h"
-#include "dsp/StftEngine.h"
 #include "neural/IdentityStream.h"
 
 #include <juce_dsp/juce_dsp.h>
@@ -14,7 +14,7 @@ namespace mv
 {
 /**
     Orquesta la cadena completa y posee todos sus buffers: el Modo Cuerpo
-    (STFT), el lado de tiempo real del Modo Identidad, la mezcla entre los
+    (BodyMode), el lado de tiempo real del Modo Identidad, la mezcla entre los
     dos y la etapa de salida (volumen, pánico y limitador, siempre la última).
 
     Éste es el contrato entre el núcleo DSP y JUCE (blueprint §3.6): prepare,
@@ -22,15 +22,7 @@ namespace mv
     Nada de JUCE entra por aquí salvo juce_dsp, y por eso los tests pueden
     ejercitar el motor entero sin abrir una tarjeta de sonido.
 
-    Flujo por trama (§3.4):
-
-        env       = SpectralEnvelope::estimate(|spectrum|)   ← EL FILTRO
-        residual  = |spectrum| / max(env, eps)               ← LA FUENTE
-        residual' = PhaseVocoder::shift(residual, pitchRatio)
-        env'      = SpectralEnvelope::warp(env, formantRatio)
-        spectrum' = (env' · residual') · e^{jφ'}
-
-    Las dos primeras líneas son el proyecto entero. El resto es andamiaje.
+    El flujo por trama del Modo Cuerpo está en BodyMode (§3.4).
 */
 class VoiceEngine
 {
@@ -67,7 +59,7 @@ public:
     void process (float* samples, int numSamples, EngineParameters params) noexcept;
 
     /** Latencia del Modo Cuerpo: la del STFT. */
-    int getLatencySamples() const noexcept { return stft.getLatencySamples(); }
+    int getLatencySamples() const noexcept { return body.getLatencySamples(); }
 
     /** Latencia del Modo Identidad: chunk + costura + plazo. */
     int getIdentityLatencySamples() const noexcept { return identity.getLayout().latency(); }
@@ -75,6 +67,9 @@ public:
     /** El hilo trabajador del puente lee y escribe aquí; el audio, en
         process(). Ver IdentityStream. */
     IdentityStream& getIdentityStream() noexcept { return identity; }
+
+    /** Las tramas de análisis del Modo Cuerpo, para la UI (FR-24 a FR-26). */
+    SpectrumFifo& getSpectrum() noexcept { return body.getSpectrum(); }
 
     /** Bandera de fallo del limitador. La UI la lee para avisar (FR-20). */
     bool hasFailed() const noexcept { return limiter.hasFailed(); }
@@ -87,13 +82,13 @@ public:
 
 private:
     void processChunk (float* samples, int numSamples, const EngineParameters& params) noexcept;
-    void processBody (float* samples, int numSamples) noexcept;
+    void processBody (float* samples, int numSamples, int cepstralOrder) noexcept;
     void resetSignalPath() noexcept;
     void fadeInInput (float* samples, int numSamples) noexcept;
     void delayDry (const float* samples, int numSamples) noexcept;
     void sanitiseInput (float* samples, int numSamples) noexcept;
 
-    StftEngine stft;
+    BodyMode body;
     IdentityStream identity;
     SafetyLimiter limiter;
     juce::SmoothedValue<float> outputGain;
