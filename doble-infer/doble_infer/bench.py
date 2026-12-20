@@ -1,10 +1,13 @@
 """Mide cuanto tarda una conversion segun el tamano de trozo y de contexto.
 
-    python -m doble_infer.bench [--wav voz.wav] [--render salida.wav]
+    python -m doble_infer.bench --wav voz.wav [--trozos 80,100] [--contextos 0.5,1]
+                                [--render salida.wav]
 
-Es la puerta N0 y el barrido de N4 (FR-38): para cada combinacion se simula
-el uso en vivo, deslizando la ventana sobre una grabacion de voz, y se anota
-la mediana y las colas de la latencia de inferencia con su desglose por etapa.
+Es la puerta N0 y el barrido de N4 (FR-38). Cada combinacion se mide como la
+usa el plugin: un conversor fijado a esa disposicion (grafos CUDA si hay GPU),
+una peticion por periodo de trozo, no seguidas, con la ventana deslizandose
+sobre una grabacion de voz y su posicion absoluta (cache de F0). Se anota la
+mediana y las colas de la latencia de inferencia con su desglose por etapa.
 
 --render convierte la grabacion entera en trozos de 100 ms con 1 s de
 contexto, la escribe en un wav y comprueba objetivamente que la salida no es
@@ -13,7 +16,9 @@ conserva. Si oirla suena bien, eso ya no lo decide este script.
 """
 
 import argparse
+import gc
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -40,41 +45,58 @@ def leer_wav(ruta: Path, tasa: int) -> np.ndarray:
     return fx.remuestrear(datos.astype(np.float32), origen, tasa)
 
 
-def medir(vc: VoiceConverter, voz: np.ndarray, trozo_ms: int, contexto_s: float, n: int):
-    paso = vc.paso
-    trozo = trozo_ms * paso // 10
-    salida = (trozo_ms + CRUCE_MS) * paso // 10
-    ventana = round(contexto_s * 100) * paso + trozo
+def disposicion(tasa: int, trozo_ms: int, contexto_s: float, cruce_ms: int) -> tuple[int, int]:
+    """Ventana y salida en muestras, como las calcula el plugin."""
+    paso = tasa // 100
+    salida = (trozo_ms + cruce_ms) * paso // 10
+    return round(contexto_s * 100) * paso + salida, salida
+
+
+def medir(vc: VoiceConverter, voz: np.ndarray, trozo_ms: int, n: int):
+    """Una conversion por periodo de trozo. Devuelve los percentiles del
+    tiempo de pared de cada llamada y la media de cada etapa."""
+    ventana, salida = vc.disposicion
+    trozo = trozo_ms * vc.paso // 10
+    entrada = np.concatenate([np.zeros(ventana, np.float32), voz])
     totales, etapas = [], []
+    periodo = trozo_ms / 1000
+    origen = time.perf_counter()
     for i in range(CALENTAMIENTO + n):
-        inicio = (i * trozo) % max(1, len(voz) - ventana)
-        vc.convert(voz[inicio:inicio + ventana], salida)
+        espera = origen + i * periodo - time.perf_counter()
+        if espera > 0:
+            time.sleep(espera)
+        fin = ventana + (i * trozo) % max(1, len(entrada) - ventana)
+        inicio = time.perf_counter()
+        vc.convert(entrada[fin - ventana:fin], salida, end_position=fin)
         if i >= CALENTAMIENTO:
-            totales.append(sum(vc.tiempos_ms.values()))
+            totales.append((time.perf_counter() - inicio) * 1000)
             etapas.append(dict(vc.tiempos_ms))
     t = np.array(totales)
     media_etapas = {k: float(np.mean([e[k] for e in etapas])) for k in etapas[0]}
     return np.percentile(t, 50), np.percentile(t, 95), np.percentile(t, 99), media_etapas
 
 
-def barrido(vc: VoiceConverter, voz: np.ndarray, repeticiones: int) -> None:
+def barrido(crear, voz: np.ndarray, trozos, contextos, repeticiones: int) -> None:
     print(f"{'trozo':>6} {'ctx':>5} {'p50':>7} {'p95':>7} {'p99':>7}  "
           f"{'remues':>6} {'cvec':>6} {'rmvpe':>6} {'voz':>6}  tiempo real")
-    for contexto in CONTEXTOS_S:
-        for trozo in TROZOS_MS:
-            p50, p95, p99, e = medir(vc, voz, trozo, contexto, repeticiones)
+    for contexto in contextos:
+        for trozo in trozos:
+            vc = crear(trozo, contexto, CRUCE_MS)
+            p50, p95, p99, e = medir(vc, voz, trozo, repeticiones)
             holgura = "si" if p99 < trozo else "NO"
             print(f"{trozo:>4}ms {contexto:>4}s {p50:7.1f} {p95:7.1f} {p99:7.1f}  "
                   f"{e['remuestreo']:6.1f} {e['contentvec']:6.1f} {e['rmvpe']:6.1f} "
-                  f"{e['voz']:6.1f}  {holgura}")
+                  f"{e['voz']:6.1f}  {holgura}", flush=True)
+            del vc
+            gc.collect()
 
 
 def renderizar(vc: VoiceConverter, voz: np.ndarray, destino: Path) -> np.ndarray:
-    trozo_ms, contexto_s = PRUEBA_RENDER
-    trozo = trozo_ms * vc.paso // 10
-    contexto = int(contexto_s * 100) * vc.paso
+    """Trozos pegados uno tras otro (sin crossfade): salida == trozo."""
+    ventana, trozo = vc.disposicion
+    contexto = ventana - trozo
     entrada = np.concatenate([np.zeros(contexto, np.float32), voz])
-    trozos = [vc.convert(entrada[i - contexto:i + trozo], trozo)
+    trozos = [vc.convert(entrada[i - contexto:i + trozo], trozo, end_position=i + trozo)
               for i in range(contexto, len(entrada) - trozo + 1, trozo)]
     salida = np.concatenate(trozos)
     wavfile.write(destino, vc.host_rate, (np.clip(salida, -1, 1) * 32767).astype(np.int16))
@@ -89,8 +111,8 @@ def envolvente(x: np.ndarray, tasa: int) -> np.ndarray:
 def sanidad(vc: VoiceConverter, entrada: np.ndarray, salida: np.ndarray) -> None:
     entrada = entrada[: len(salida)]
     env_in, env_out = envolvente(entrada, vc.host_rate), envolvente(salida, vc.host_rate)
-    f0_in = vc._f0(fx.remuestrear(entrada, vc.host_rate, fx.TASA_MODELOS))
-    f0_out = vc._f0(fx.remuestrear(salida, vc.host_rate, fx.TASA_MODELOS))
+    f0_in = vc.f0(fx.remuestrear(entrada, vc.host_rate, fx.TASA_MODELOS))
+    f0_out = vc.f0(fx.remuestrear(salida, vc.host_rate, fx.TASA_MODELOS))
     sonoras = (f0_in > 0) & (f0_out > 0)
     print(f"  finita            : {bool(np.all(np.isfinite(salida)))}")
     print(f"  rms entrada/salida: {np.sqrt(np.mean(entrada**2)):.4f} / "
@@ -110,23 +132,40 @@ def main(argv=None) -> int:
     parser.add_argument("--wav", type=Path, required=True, help="grabacion de voz de prueba")
     parser.add_argument("--tasa", type=int, default=48000)
     parser.add_argument("--repeticiones", type=int, default=50)
+    parser.add_argument("--trozos", type=_lista(int), default=TROZOS_MS, help="ms, p. ej. 80,100")
+    parser.add_argument("--contextos", type=_lista(float), default=CONTEXTOS_S,
+                        help="s, p. ej. 0.5,1")
     parser.add_argument("--render", type=Path, help="wav donde escribir la conversion")
     args = parser.parse_args(argv)
 
+    def crear(trozo_ms, contexto_s, cruce_ms):
+        ventana, salida = disposicion(args.tasa, trozo_ms, contexto_s, cruce_ms)
+        vc = VoiceConverter(args.modelos, args.voz, args.tasa,
+                            window_len=ventana, out_len=salida)
+        vc.preparar()           # captura en este hilo, el que convierte
+        return vc
+
     antes = memoria_gpu_mb()
-    vc = VoiceConverter(args.modelos, args.voz, args.tasa)
+    vc = crear(PRUEBA_RENDER[0], PRUEBA_RENDER[1], 0)
     despues = memoria_gpu_mb()
-    print(f"Proveedores reales: {vc.proveedores}")
+    print(f"Proveedores reales: {vc.proveedores} · grafo CUDA: {vc.grafo_cuda}"
+          + (f" · {vc.aviso}" if vc.aviso else ""))
     if antes is not None and despues is not None:
         print(f"VRAM de la GPU: {antes:.0f} -> {despues:.0f} MiB (+{despues - antes:.0f})")
 
     voz = leer_wav(args.wav, args.tasa)
-    barrido(vc, voz, args.repeticiones)
     if args.render:
         salida = renderizar(vc, voz, args.render)
         print(f"Render: {args.render}")
         sanidad(vc, voz, salida)
+    del vc
+    gc.collect()
+    barrido(crear, voz, args.trozos, args.contextos, args.repeticiones)
     return 0
+
+
+def _lista(tipo):
+    return lambda texto: tuple(tipo(x) for x in texto.split(","))
 
 
 if __name__ == "__main__":

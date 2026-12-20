@@ -63,12 +63,14 @@ def filtros_mel() -> np.ndarray:
     return pesos.astype(np.float32)
 
 
-def log_mel(audio_16k: np.ndarray, filtros: np.ndarray) -> np.ndarray:
+def log_mel(audio_16k: np.ndarray, filtros: np.ndarray, desde: int = 0) -> np.ndarray:
     """Log-mel centrado (relleno por reflexion, como torch.stft center=True).
-    Devuelve [128, len // 160 + 1]."""
+    Devuelve [128, len // 160 + 1 - desde]: las tramas a partir de `desde`,
+    identicas a las que saldrian calculando todas."""
     mitad = N_FFT_MEL // 2
     relleno = np.pad(audio_16k.astype(np.float32), (mitad, mitad), mode="reflect")
-    tramas = np.lib.stride_tricks.sliding_window_view(relleno, N_FFT_MEL)[::SALTO_F0]
+    ventanas = np.lib.stride_tricks.sliding_window_view(relleno, N_FFT_MEL)
+    tramas = ventanas[desde * SALTO_F0::SALTO_F0]
     ventana = np.hanning(N_FFT_MEL + 1)[:-1].astype(np.float32)   # Hann periodica
     magnitud = np.abs(np.fft.rfft(tramas * ventana, axis=1)).astype(np.float32)
     return np.log(np.maximum(filtros @ magnitud.T, SUELO_MEL))

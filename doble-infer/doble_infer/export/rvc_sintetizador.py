@@ -23,8 +23,8 @@ from doble_infer.export.rvc_capas import (
     ResBlock2,
     ResidualCouplingBlock,
 )
+from doble_infer.fijo import CONTEXTO_FLOW
 
-CONTEXTO_FLOW = 24
 ESCALA_RUIDO = 0.66666
 AMPLITUD_SENO = 0.1
 RUIDO_SONORO = 0.003

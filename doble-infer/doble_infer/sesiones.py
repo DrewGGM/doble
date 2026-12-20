@@ -33,7 +33,13 @@ def _cargar_dll_cuda() -> None:
     _DLL_CARGADAS = True
 
 
-def crear_sesion(modelo: Path | bytes, proveedores: list[str]) -> ort.InferenceSession:
+def crear_sesion(modelo: Path | bytes, proveedores: list[str],
+                 dimensiones: dict[str, int] | None = None,
+                 grafo_cuda: bool = False) -> ort.InferenceSession:
+    """`dimensiones` fija ejes con nombre: con todas las formas conocidas el
+    optimizador pliega los calculos de forma y no queda ningun nodo en CPU,
+    que es lo que exige un grafo CUDA. Si algun nodo no cabe en CUDA, ONNX
+    Runtime rechaza la sesion en vez de ejecutar a medias."""
     if CUDA in proveedores:
         _cargar_dll_cuda()
     opciones = ort.SessionOptions()
@@ -41,6 +47,14 @@ def crear_sesion(modelo: Path | bytes, proveedores: list[str]) -> ort.InferenceS
     opciones.log_severity_level = 3
     opciones.enable_profiling = True
     opciones.profile_file_prefix = os.path.join(tempfile.gettempdir(), "doble_perfil")
+    for nombre, valor in (dimensiones or {}).items():
+        opciones.add_free_dimension_override_by_name(nombre, valor)
+    if grafo_cuda and CUDA in proveedores:
+        # Con 0, la captura hace una sola ejecucion normal previa (la que
+        # ONNX Runtime necesita para reservar memoria) en vez de 2: el
+        # calentamiento con gpu_graph_id=-1 ya eligio los algoritmos de cuDNN.
+        opciones_cuda = {"enable_cuda_graph": "1", "min_num_runs_before_cuda_graph_capture": "0"}
+        proveedores = [(CUDA, opciones_cuda) if p == CUDA else p for p in proveedores]
     origen = str(modelo) if isinstance(modelo, Path) else modelo
     return ort.InferenceSession(origen, opciones, providers=proveedores)
 
@@ -61,6 +75,17 @@ def cerrar_perfil(sesion: ort.InferenceSession) -> str:
         if evento.get("cat") == "Node" and proveedor:
             tiempo[proveedor] += int(evento.get("dur", 0))
     return max(tiempo, key=tiempo.get) if tiempo else CPU
+
+
+def descartar(sesion: ort.InferenceSession) -> None:
+    """Una sesion que no se va a usar: cierra su perfil y lo borra, para no
+    dejar nada en %TEMP%."""
+    try:
+        ruta = sesion.end_profiling()
+    except Exception:           # noqa: BLE001 — sesion a medio crear o ya cerrada
+        return
+    if ruta and os.path.exists(ruta):
+        os.remove(ruta)
 
 
 def nombres(sesion: ort.InferenceSession) -> tuple[list[str], str]:
