@@ -9,16 +9,6 @@
 
 using namespace mv;
 
-// ---------------------------------------------------------------------
-// Sobre el tag [!mayfail]:
-//   Marca los tests que estan en ROJO POR DISENO — la implementacion aun
-//   no existe (TDD: el test se escribe primero). Catch2 los EJECUTA y
-//   REPORTA el fallo, pero no tumba la suite, para que la CI no este roja
-//   desde el primer commit.
-//   AL IMPLEMENTAR: quita el tag. A partir de ahi el test protege de
-//   regresiones de verdad.
-// ---------------------------------------------------------------------
-
 namespace
 {
 constexpr double kSampleRate = 48000.0;
@@ -54,13 +44,10 @@ void skipFadeIn (SafetyLimiter& limiter)
 // Criticidad ALTA — objetivo de cobertura 95 %.
 //
 // Este componente existe por una razón: un bug de DSP mete ruido a fondo
-// de escala en tus audífonos, y eso puede dañar el oído. Todos estos tests
-// están en ROJO ahora mismo porque SafetyLimiter::process es un stub.
-//
-// Impleméntalos en orden, uno a uno, con TDD. M2 · T2.4.
+// de escala en tus audífonos, y eso puede dañar el oído.
 // ═════════════════════════════════════════════════════════════════════
 
-TEST_CASE ("SafetyLimiter silencia un bloque que contiene NaN", "[safety][m2][!mayfail]")
+TEST_CASE ("SafetyLimiter silencia un bloque que contiene NaN", "[safety][m2]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -78,7 +65,7 @@ TEST_CASE ("SafetyLimiter silencia un bloque que contiene NaN", "[safety][m2][!m
     REQUIRE (limiter.hasFailed());
 }
 
-TEST_CASE ("SafetyLimiter silencia un bloque que contiene Inf", "[safety][m2][!mayfail]")
+TEST_CASE ("SafetyLimiter silencia un bloque que contiene Inf", "[safety][m2]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -94,7 +81,7 @@ TEST_CASE ("SafetyLimiter silencia un bloque que contiene Inf", "[safety][m2][!m
     REQUIRE (limiter.hasFailed());
 }
 
-TEST_CASE ("SafetyLimiter nunca deja pasar mas de -1 dBFS", "[safety][m2][!mayfail]")
+TEST_CASE ("SafetyLimiter nunca deja pasar mas de -1 dBFS", "[safety][m2]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -112,7 +99,7 @@ TEST_CASE ("SafetyLimiter nunca deja pasar mas de -1 dBFS", "[safety][m2][!mayfa
     REQUIRE (allFinite (block));
 }
 
-TEST_CASE ("SafetyLimiter deja intacta una senal por debajo del techo", "[safety][m2][!mayfail]")
+TEST_CASE ("SafetyLimiter deja intacta una senal por debajo del techo", "[safety][m2]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -132,7 +119,7 @@ TEST_CASE ("SafetyLimiter deja intacta una senal por debajo del techo", "[safety
     REQUIRE_FALSE (limiter.hasFailed());
 }
 
-TEST_CASE ("SafetyLimiter aplica rampa de entrada tras reset", "[safety][m2][!mayfail]")
+TEST_CASE ("SafetyLimiter aplica rampa de entrada tras reset", "[safety][m2]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
@@ -146,4 +133,73 @@ TEST_CASE ("SafetyLimiter aplica rampa de entrada tras reset", "[safety][m2][!ma
     // al arrancar el audio o al cambiar de dispositivo.
     REQUIRE (std::abs (block[0]) < 0.01f);
     REQUIRE (std::abs (block.back()) > std::abs (block.front()));
+}
+
+TEST_CASE ("SafetyLimiter recupera la ganancia tras un pico", "[safety][m2]")
+{
+    SafetyLimiter limiter;
+    limiter.prepare (kSampleRate);
+    skipFadeIn (limiter);
+
+    std::vector<float> burst (256, 3.0f);
+    limiter.process (burst.data(), static_cast<int> (burst.size()));
+
+    // Medio segundo después (diez constantes de release) la señal baja ya
+    // no debe notar el pico.
+    std::vector<float> quiet (static_cast<size_t> (kSampleRate * 0.5), 0.1f);
+    limiter.process (quiet.data(), static_cast<int> (quiet.size()));
+
+    REQUIRE (std::abs (quiet.back() - 0.1f) < 1.0e-4f);
+    REQUIRE (quiet.front() < 0.1f);
+}
+
+TEST_CASE ("SafetyLimiter mantiene la bandera de fallo hasta que se borra", "[safety][m2]")
+{
+    SafetyLimiter limiter;
+    limiter.prepare (kSampleRate);
+
+    std::vector<float> block (64, std::numeric_limits<float>::quiet_NaN());
+    limiter.process (block.data(), static_cast<int> (block.size()));
+    limiter.process (block.data(), static_cast<int> (block.size()));
+    REQUIRE (limiter.getFailureCount() == 1);
+
+    // Un reset (cambio de dispositivo) no borra la evidencia del fallo.
+    limiter.reset();
+    REQUIRE (limiter.hasFailed());
+
+    limiter.clearFailure();
+    REQUIRE_FALSE (limiter.hasFailed());
+}
+
+TEST_CASE ("SafetyLimiter vuelve con rampa despues de un bloque no finito", "[safety][m2]")
+{
+    SafetyLimiter limiter;
+    limiter.prepare (kSampleRate);
+    skipFadeIn (limiter);
+
+    std::vector<float> bad (64, std::numeric_limits<float>::infinity());
+    limiter.process (bad.data(), static_cast<int> (bad.size()));
+
+    std::vector<float> next (64, 0.5f);
+    limiter.process (next.data(), static_cast<int> (next.size()));
+
+    REQUIRE (std::abs (next.front()) < 0.01f);
+    REQUIRE (next.back() > next.front());
+}
+
+TEST_CASE ("SafetyLimiter dura 50 ms de rampa a cualquier tasa", "[safety][m2]")
+{
+    for (const double rate : { 44100.0, 48000.0 })
+    {
+        SafetyLimiter limiter;
+        limiter.prepare (rate);
+
+        const auto fadeSamples = static_cast<size_t> (rate * SafetyLimiter::kFadeInMs / 1000.0);
+        std::vector<float> block (fadeSamples + 16, 0.5f);
+        limiter.process (block.data(), static_cast<int> (block.size()));
+
+        INFO ("tasa " << rate);
+        REQUIRE (block[fadeSamples / 2] < 0.3f);
+        REQUIRE (std::abs (block.back() - 0.5f) < 1.0e-5f);
+    }
 }

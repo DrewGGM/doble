@@ -1,28 +1,34 @@
 #include "SafetyLimiter.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace mv
 {
-// ─────────────────────────────────────────────────────────────────────
-// M2 · T2.4 — Implementar con TDD.
-//
-// Los tests ya están escritos y en ROJO en tests/SafetyLimiterTests.cpp.
-// El blueprint §5 exige TDD obligatorio aquí: no escribas nada en este
-// archivo sin haber visto primero fallar el test correspondiente.
-//
-// Orden sugerido, un test a la vez:
-//   1. "silencia un bloque con NaN"        → el scrub
-//   2. "silencia un bloque con Inf"        → mismo camino
-//   3. "nunca supera -1 dBFS"              → el limitador
-//   4. "deja pasar intacta una señal baja" → que no toque lo que no debe
-//   5. "aplica rampa de entrada"           → el fade de 50 ms
-//
-// Nota de tiempo real: todo lo que escribas aquí corre en el hilo de
-// audio. Sin new, sin locks, sin std::string, sin excepciones.
-// ─────────────────────────────────────────────────────────────────────
-
-void SafetyLimiter::prepare (double newSampleRate) noexcept
+namespace
 {
-    sampleRate = newSampleRate;
+bool allFinite (const float* samples, int numSamples) noexcept
+{
+    for (int i = 0; i < numSamples; ++i)
+        if (! std::isfinite (samples[i]))
+            return false;
+    return true;
+}
+
+float millisecondsToSamples (float ms, double sampleRate) noexcept
+{
+    return static_cast<float> (sampleRate) * ms * 0.001f;
+}
+} // namespace
+
+void SafetyLimiter::prepare (double sampleRate) noexcept
+{
+    ceiling = std::pow (10.0f, kCeilingDb / 20.0f);
+
+    // Recuperación exponencial: tras ~kReleaseMs la ganancia ha recorrido
+    // el 63 % del camino de vuelta a 1.
+    releaseCoeff = std::exp (-1.0f / millisecondsToSamples (kReleaseMs, sampleRate));
+    fadeStep = 1.0f / millisecondsToSamples (kFadeInMs, sampleRate);
     reset();
 }
 
@@ -30,18 +36,37 @@ void SafetyLimiter::reset() noexcept
 {
     gain = 1.0f;
     fadeGain = 0.0f;
-    failed = false;
-    // TODO(M2): calcular releaseCoeff a partir de kReleaseMs y sampleRate,
-    //           y fadeStep a partir de kFadeInMs.
 }
 
 void SafetyLimiter::process (float* samples, int numSamples) noexcept
 {
-    // TODO(M2): implementar. Ahora mismo es un passthrough, así que los
-    //           tests de seguridad fallan — que es exactamente el estado
-    //           rojo del que debe partir M2.
-    (void) samples;
-    (void) numSamples;
+    if (! allFinite (samples, numSamples))
+    {
+        std::fill (samples, samples + numSamples, 0.0f);
+        failed.store (true, std::memory_order_relaxed);
+        failureCount.fetch_add (1, std::memory_order_relaxed);
+
+        // Al volver a sonar, se vuelve con rampa: el estado anterior al NaN
+        // ya no es de fiar.
+        fadeGain = 0.0f;
+        return;
+    }
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float x = samples[i] * fadeGain;
+        fadeGain = std::min (1.0f, fadeGain + fadeStep);
+
+        // Ataque instantáneo: si la muestra supera el techo, la ganancia
+        // baja en esa misma muestra a lo justo. Así el techo es una garantía
+        // y no una tendencia, sin añadir latencia de lookahead. Al soltar,
+        // la ganancia vuelve hacia 1 con la constante de release.
+        const float magnitude = std::abs (x);
+        const float needed = magnitude > ceiling ? ceiling / magnitude : 1.0f;
+        gain = needed < gain ? needed : needed + (gain - needed) * releaseCoeff;
+
+        samples[i] = x * gain;
+    }
 }
 
 } // namespace mv

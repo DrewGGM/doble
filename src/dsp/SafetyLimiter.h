@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 namespace mv
 {
 /**
@@ -10,12 +12,14 @@ namespace mv
     eso es el único componente del proyecto con criticidad ALTA y objetivo
     de cobertura del 95 %.
 
-    Hace dos cosas, en este orden:
+    Hace tres cosas, en este orden:
       1. Scrub de NaN/Inf. Si aparece cualquier muestra no finita, silencia
          el BLOQUE COMPLETO (no sólo la muestra) y levanta la bandera de
          fallo. Un NaN suelto suele significar que el estado interno del
          motor ya está corrupto: seguir sonando sería peor.
-      2. Limitador de picos con techo fijo en -1 dBFS.
+      2. Rampa de entrada de 50 ms tras prepare(), reset() o un fallo
+         (FR-23): evita el "pop" al arrancar o al cambiar de dispositivo.
+      3. Limitador de picos con techo fijo en -1 dBFS.
 
     Seguridad de tiempo real: sin asignaciones, sin locks, sin excepciones.
 */
@@ -28,13 +32,14 @@ public:
     /** Tiempo de recuperación del limitador, en milisegundos. */
     static constexpr float kReleaseMs = 50.0f;
 
-    /** Duración de la rampa de entrada tras prepare() o reset() (FR-23). */
+    /** Duración de la rampa de entrada (FR-23). */
     static constexpr float kFadeInMs = 50.0f;
 
     void prepare (double sampleRate) noexcept;
 
     /** Vuelve al estado inicial y rearma la rampa de entrada.
-        Llamar tras cualquier cambio de dispositivo. */
+        Llamar tras cualquier cambio de dispositivo. La bandera de fallo
+        NO se borra: sólo clearFailure() la apaga, cuando el usuario la vio. */
     void reset() noexcept;
 
     /** Procesa in-place. Es la última llamada de processBlock. */
@@ -42,21 +47,22 @@ public:
 
     /** true si en algún bloque se detectó NaN/Inf desde el último
         clearFailure(). La UI lo muestra como bandera de fallo (FR-20). */
-    bool hasFailed() const noexcept { return failed; }
+    bool hasFailed() const noexcept { return failed.load (std::memory_order_relaxed); }
 
-    void clearFailure() noexcept { failed = false; }
+    void clearFailure() noexcept { failed.store (false, std::memory_order_relaxed); }
 
     /** Número de bloques silenciados por no ser finitos. Diagnóstico. */
-    int getFailureCount() const noexcept { return failureCount; }
+    int getFailureCount() const noexcept { return failureCount.load (std::memory_order_relaxed); }
 
 private:
-    double sampleRate = 44100.0;
-    float gain = 1.0f; // ganancia de reducción actual
+    float ceiling = 1.0f; // kCeilingDb en lineal
+    float gain = 1.0f;    // ganancia de reducción actual
     float releaseCoeff = 0.0f;
     float fadeGain = 0.0f; // rampa de entrada, 0 → 1
     float fadeStep = 1.0f;
-    bool failed = false;
-    int failureCount = 0;
+    // Atómicos: los escribe el hilo de audio y los lee el de la UI.
+    std::atomic<bool> failed { false };
+    std::atomic<int> failureCount { 0 };
 };
 
 } // namespace mv
