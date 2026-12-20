@@ -13,14 +13,19 @@
       [cabecera 4096 B] [kSlots ranuras de petición] [kSlots ranuras de respuesta]
 
     Petición n → ranura n % kSlots. Quien escribe pone la marca de la ranura
-    a 0, copia los datos y escribe la marca n al final; quien lee comprueba la
+    marca n al final; quien lee comprueba la
     marca antes y después de copiar. Dos eventos con nombre ("-req", "-resp")
     despiertan al otro lado. Todos los campos son little-endian.
+
+    Antes de cada lanzamiento C++ sube `generation`; doble-infer la lee al
+    abrir la región y la lleva en los 32 bits altos de cada latido. Un
+    intérprete anterior que aún no ha muerto late con la suya, y su latido no
+    pasa por el del nuevo.
 */
 namespace mv::shm
 {
 inline constexpr uint32_t kMagic = 0x314C4244; // "DBL1"
-inline constexpr uint32_t kVersion = 1;
+inline constexpr uint32_t kVersion = 2;
 inline constexpr int kSlots = 4;
 inline constexpr size_t kHeaderBytes = 4096;
 inline constexpr size_t kSlotHeaderBytes = 64;
@@ -57,7 +62,7 @@ inline constexpr size_t maxResult = 16;
 inline constexpr size_t requestSeq = 24;
 inline constexpr size_t responseSeq = 32;
 
-// Estado de doble-infer (lo escribe Python).
+// Estado de doble-infer (lo escribe Python). heartbeat: generación << 32 | cuenta.
 inline constexpr size_t heartbeat = 40;
 inline constexpr size_t state = 48;
 inline constexpr size_t provider = 52;
@@ -69,6 +74,7 @@ inline constexpr size_t statusMessage = 1152;
 // Órdenes de C++.
 inline constexpr size_t voiceSerial = 68;
 inline constexpr size_t shutdown = 72;
+inline constexpr size_t generation = 76; // sube antes de cada lanzamiento
 inline constexpr size_t voicePath = 128;
 
 // Cabecera de cada ranura.

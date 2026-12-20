@@ -24,6 +24,14 @@ int64_t nextPowerOfTwo (int64_t value) noexcept
         result <<= 1;
     return result;
 }
+
+constexpr auto kRelaxed = std::memory_order_relaxed;
+
+void clear (IdentityStream::SharedSamples& samples) noexcept
+{
+    for (auto& sample : samples)
+        sample.store (0.0f, kRelaxed);
+}
 } // namespace
 
 ChunkLayout ChunkLayout::fromMilliseconds (
@@ -45,11 +53,13 @@ void IdentityStream::prepare (const ChunkLayout& newLayout)
     layout = newLayout;
 
     const int64_t capacity = nextPowerOfTwo (int64_t { kRingWindows } * layout.windowLength());
-    inputRing.assign (static_cast<size_t> (capacity), 0.0f);
+    // Un vector de atómicos no se redimensiona (no se pueden mover): se
+    // construye otro, ya a cero.
+    inputRing = SharedSamples (static_cast<size_t> (capacity));
     ringMask = capacity - 1;
 
     for (auto& slot : slots)
-        slot.samples.assign (static_cast<size_t> (layout.resultLength()), 0.0f);
+        slot.samples = SharedSamples (static_cast<size_t> (layout.resultLength()));
 
     current.assign (static_cast<size_t> (layout.resultLength()), 0.0f);
     previous.assign (static_cast<size_t> (layout.resultLength()), 0.0f);
@@ -80,7 +90,7 @@ void IdentityStream::reset() noexcept
 
 void IdentityStream::flush() noexcept
 {
-    std::fill (inputRing.begin(), inputRing.end(), 0.0f);
+    clear (inputRing);
     std::fill (dryRing.begin(), dryRing.end(), 0.0f);
     for (auto& slot : slots)
         slot.chunkIndex.store (-1, std::memory_order_relaxed);
@@ -95,12 +105,15 @@ void IdentityStream::flush() noexcept
 
 void IdentityStream::process (float* samples, int numSamples, bool forceDry) noexcept
 {
+    // El trabajador que lea una muestra de este bloque verá, como mínimo, la
+    // posición publicada al final del anterior: es lo que comprueba readInput.
+    std::atomic_thread_fence (std::memory_order_release);
     const auto dryLength = dryRing.size();
 
     for (int i = 0; i < numSamples; ++i)
     {
         const float input = samples[i];
-        inputRing[static_cast<size_t> (position & ringMask)] = input;
+        inputRing[static_cast<size_t> (position & ringMask)].store (input, kRelaxed);
         ++position;
 
         const float dry = dryRing[dryPosition];
@@ -134,7 +147,8 @@ void IdentityStream::startChunk (int64_t chunkIndex, bool forceDry) noexcept
 
     if (slot.chunkIndex.load (std::memory_order_acquire) == chunkIndex)
     {
-        std::copy (slot.samples.begin(), slot.samples.end(), current.begin());
+        for (size_t j = 0; j < current.size(); ++j)
+            current[j] = slot.samples[j].load (kRelaxed);
 
         // Si el trabajador reescribió la ranura mientras se copiaba, la copia
         // no vale: mejor seco que una mezcla de dos chunks.
@@ -169,7 +183,8 @@ bool IdentityStream::readInput (int64_t end, float* destination, int length) con
     for (int i = 0; i < length; ++i)
     {
         const int64_t at = start + i;
-        destination[i] = at < 0 ? 0.0f : inputRing[static_cast<size_t> (at & ringMask)];
+        destination[i] =
+            at < 0 ? 0.0f : inputRing[static_cast<size_t> (at & ringMask)].load (kRelaxed);
     }
 
     // Válido sólo si el audio no ha dado la vuelta al anillo por encima de
@@ -188,7 +203,8 @@ void IdentityStream::publishResult (int64_t chunkIndex, const float* result) noe
 
     slot.chunkIndex.store (-1, std::memory_order_relaxed);
     std::atomic_thread_fence (std::memory_order_release);
-    std::copy (result, result + layout.resultLength(), slot.samples.begin());
+    for (size_t j = 0; j < slot.samples.size(); ++j)
+        slot.samples[j].store (result[j], kRelaxed);
     slot.chunkIndex.store (chunkIndex, std::memory_order_release);
 }
 

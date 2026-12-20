@@ -51,7 +51,7 @@ juce::File InferenceBridge::findInferDirectory()
     return juce::File (DOBLE_INFER_DEFAULT_DIR);
 }
 
-bool InferenceBridge::start (double rate, int maxBlockSize)
+bool InferenceBridge::start (double rate)
 {
     stop();
 
@@ -60,7 +60,7 @@ bool InferenceBridge::start (double rate, int maxBlockSize)
                         static_cast<uint32_t> (layout.resultLength())))
         return false;
 
-    worker = std::make_unique<ChunkWorker> (stream, channel, rate, maxBlockSize);
+    worker = std::make_unique<ChunkWorker> (stream, channel, rate);
     state = ProcessState::starting;
     lastExitMessage.clear();
     lastHeartbeat = 0;
@@ -74,15 +74,12 @@ bool InferenceBridge::start (double rate, int maxBlockSize)
     return true;
 }
 
-void InferenceBridge::reprepareStream (const std::function<void()>& prepare, int maxBlockSize)
+void InferenceBridge::reprepareStream (const std::function<void()>& prepare)
 {
     const juce::ScopedLock sl (workerLock);
     prepare();
     if (worker != nullptr)
-    {
-        worker->setBlockSize (maxBlockSize);
         worker->restart();
-    }
 }
 
 void InferenceBridge::stop()
@@ -239,13 +236,12 @@ void InferenceBridge::superviseProcess()
 
 bool InferenceBridge::killProcess()
 {
-    // TerminateProcess vuelve antes de que el proceso muera: sin esperar, un
-    // latido tardío del viejo se confundiría con el arranque del nuevo. Se
-    // espera a tramos para atender una orden de parar. El python.exe del venv
-    // es un lanzador que mete al intérprete en un Job que se cierra con él:
-    // muerto el lanzador, el intérprete cae unos milisegundos después (6 ms
-    // medidos). Queda esa ventana: un latido del viejo en ella pasaría por el
-    // arranque del nuevo, y lo corregiría el plazo de cuelgue.
+    // TerminateProcess vuelve antes de que el proceso muera: se espera a
+    // tramos para atender una orden de parar. El python.exe del venv es un
+    // lanzador que mete al intérprete en un Job que se cierra con él: muerto
+    // el lanzador, el intérprete cae unos milisegundos después (6 ms
+    // medidos). Un latido suyo en esa ventana lleva su generación, no la del
+    // proceso nuevo, y readStatus no lo cuenta.
     if (process.isRunning())
         process.kill();
     for (int waited = 0; process.isRunning() && waited < kStopTimeoutMs; waited += kKillSliceMs)

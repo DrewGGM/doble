@@ -12,7 +12,7 @@ namespace mv
 /** Lo último que publicó doble-infer sobre sí mismo. */
 struct InferStatus
 {
-    uint64_t heartbeat = 0;
+    uint64_t heartbeat = 0; // 0 hasta que late el proceso lanzado el último
     shm::InferState state = shm::InferState::starting;
     shm::Provider provider = shm::Provider::unknown;
     uint32_t vramMiB = 0;
@@ -63,9 +63,13 @@ public:
     void requestShutdown() noexcept;
 
     /** Borra el estado que publicó el proceso anterior y las órdenes que ya
-        no aplican, antes de lanzar uno nuevo sobre la misma región. */
+        no aplican, y sube la generación, antes de lanzar uno nuevo sobre la
+        misma región. */
     void resetForNewProcess() noexcept;
 
+    /** Lo que publica el proceso de la generación actual. Mientras no haya
+        latido de esa generación, el estado por defecto: lo que escriba un
+        intérprete anterior que aún muere no cuenta. */
     InferStatus readStatus() const;
 
     /** Lo que tardó la inferencia de la última respuesta aceptada, medido
@@ -95,6 +99,7 @@ private:
     uint64_t nextSeq = 1;
     std::atomic<uint32_t> reportedInferenceMicros { 0 };
     uint32_t voiceSerial = 0;
+    uint32_t generation = 0;
     std::atomic<float> pitch { 0.0f };
 };
 

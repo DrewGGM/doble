@@ -53,11 +53,11 @@ public:
     /** Abre la memoria compartida, lanza doble-infer y arranca el trabajador.
         Llamar con el stream ya preparado y desde fuera del hilo de audio.
         false si no se pudo crear la memoria compartida. */
-    bool start (double sampleRate, int maxBlockSize);
+    bool start (double sampleRate);
 
     /** Vuelve a preparar el stream con la misma geometría sin parar el
         proceso: el trabajador espera fuera mientras tanto. */
-    void reprepareStream (const std::function<void()>& prepare, int maxBlockSize);
+    void reprepareStream (const std::function<void()>& prepare);
     void stop();
 
     void setPitch (float semitones) noexcept;

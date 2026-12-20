@@ -83,12 +83,18 @@ private:
     std::atomic<float>* pitchParam = nullptr;
     std::atomic<float>* fftSizeParam = nullptr;
 
-    mutable juce::CriticalSection lock;     // prepareToPlay del host ↔ temporizador
+    // Dos locks, y siempre en este orden. lifecycleLock: quién arranca, para
+    // o reprepara el puente y el motor (prepareToPlay del host o el
+    // temporizador); se retiene mientras se para un proceso, y el
+    // temporizador sólo lo intenta. lock: el estado que lee la UI, retenido
+    // lo justo para leerlo o cambiarlo, nunca mientras se para el puente.
+    juce::CriticalSection lifecycleLock;
+    mutable juce::CriticalSection lock;
     std::atomic<double> sampleRate { 0.0 }; // la lee la UI
     int maxBlockSize = 0;
     ChunkLayout preparedLayout;
     int preparedFftOrder = StftEngine::kDefaultFftOrder;
-    bool bridgeStarted = false;
+    bool bridgeStarted = false; // sólo con lifecycleLock
     std::atomic<bool> voiceRestoredPending { false };
 };
 

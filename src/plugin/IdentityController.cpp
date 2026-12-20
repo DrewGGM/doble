@@ -75,24 +75,29 @@ bool IdentityController::isIdentityMode() const noexcept { return modeParam->loa
 
 void IdentityController::prepare (double rate, int blockSize)
 {
-    const juce::ScopedLock sl (lock);
+    // Si el temporizador está parando el puente, el host espera aquí:
+    // prepareToPlay no es tiempo real.
+    const juce::ScopedLock life (lifecycleLock);
     const int chunkMs = selectedChunkMs();
     const auto layout = layoutFor (rate, chunkMs, blockSize);
     const int fftOrder = selectedFftOrder();
 
     // Los hosts llaman a prepareToPlay a menudo. Con la misma geometría, el
     // proceso y sus grafos CUDA siguen calientes: sólo se rehace el stream.
-    if (bridgeStarted && rate == sampleRate.load() && layout == preparedLayout)
+    const bool keepBridge = bridgeStarted && rate == sampleRate.load() && layout == preparedLayout;
+    if (! keepBridge)
     {
-        bridge.reprepareStream ([&] { engine.prepare (rate, blockSize, layout, fftOrder); },
-                                blockSize);
-    }
-    else
-    {
+        // Parar el proceso lleva hasta segundos: sin el lock del estado, que
+        // la UI lee en cada vuelta de su temporizador.
         bridge.stop();
         bridgeStarted = false;
-        engine.prepare (rate, blockSize, layout, fftOrder);
     }
+
+    const juce::ScopedLock sl (lock);
+    if (keepBridge)
+        bridge.reprepareStream ([&] { engine.prepare (rate, blockSize, layout, fftOrder); });
+    else
+        engine.prepare (rate, blockSize, layout, fftOrder);
 
     sampleRate = rate;
     maxBlockSize = blockSize;
@@ -149,8 +154,10 @@ void IdentityController::selectVoice (const juce::File& voice)
 
 void IdentityController::timerCallback()
 {
-    const juce::ScopedLock sl (lock);
-    if (sampleRate.load() <= 0.0)
+    // Si prepareToPlay está parando el puente en el hilo del host, esta vuelta
+    // se salta: el hilo de mensajes no espera a que muera un proceso.
+    const juce::ScopedTryLock life (lifecycleLock);
+    if (! life.isLocked() || sampleRate.load() <= 0.0)
         return;
 
     bridge.setPitch (pitchParam->load());
@@ -164,7 +171,10 @@ void IdentityController::timerCallback()
     else if (selectedFftOrder() != preparedFftOrder)
         applyFftChange();
 
-    updateLatency();
+    {
+        const juce::ScopedLock sl (lock);
+        updateLatency();
+    }
     startBridgeIfNeeded();
 }
 
@@ -175,6 +185,8 @@ void IdentityController::applyChunkChange()
     // antes, para no alargar el silencio lo que tarda en cerrarse.
     bridge.stop();
     bridgeStarted = false;
+
+    const juce::ScopedLock sl (lock);
     preparedLayout = layoutFor (sampleRate.load(), selectedChunkMs(), maxBlockSize);
     preparedFftOrder = selectedFftOrder();
 
@@ -187,11 +199,12 @@ void IdentityController::applyFftChange()
 {
     // La geometría del Modo Identidad no cambia: el proceso de inferencia
     // sigue en marcha y sólo se rehace el stream, como en prepare().
+    const juce::ScopedLock sl (lock);
     preparedFftOrder = selectedFftOrder();
     processor.suspendProcessing (true);
     bridge.reprepareStream (
-        [&] { engine.prepare (sampleRate.load(), maxBlockSize, preparedLayout, preparedFftOrder); },
-        maxBlockSize);
+        [&]
+        { engine.prepare (sampleRate.load(), maxBlockSize, preparedLayout, preparedFftOrder); });
     processor.suspendProcessing (false);
 }
 
@@ -211,7 +224,7 @@ void IdentityController::startBridgeIfNeeded()
         return;
 
     bridge.setVoice (getSelectedVoice());
-    bridgeStarted = bridge.start (sampleRate.load(), maxBlockSize);
+    bridgeStarted = bridge.start (sampleRate.load());
 }
 
 } // namespace mv

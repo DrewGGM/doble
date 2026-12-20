@@ -10,6 +10,10 @@ copia los datos y escribe la marca n al final; quien lee comprueba la marca
 antes y despues de copiar. Dos eventos con nombre ("-req", "-resp") despiertan
 al otro lado. Los campos de 64 bits se leen y escriben con un unico acceso
 alineado (ctypes), que en x86-64 es atomico.
+
+C++ sube GENERATION antes de cada lanzamiento; este proceso la lee al abrir la
+region y la lleva en los 32 bits altos de cada latido. Si un interprete
+anterior aun late mientras muere, su latido no pasa por el del nuevo.
 """
 
 import ctypes
@@ -22,7 +26,7 @@ from dataclasses import dataclass
 import numpy as np
 
 MAGIA = 0x314C4244            # "DBL1"
-VERSION = 1
+VERSION = 2
 RANURAS = 4
 BYTES_CABECERA = 4096
 BYTES_CABECERA_RANURA = 64
@@ -37,7 +41,7 @@ PROVEEDOR_DESCONOCIDO, PROVEEDOR_CUDA, PROVEEDOR_CPU = 0, 1, 2
 MAGIC, VERSION_OFF, HOST_RATE, MAX_WINDOW, MAX_RESULT = 0, 4, 8, 12, 16
 REQUEST_SEQ, RESPONSE_SEQ, HEARTBEAT = 24, 32, 40
 STATE, PROVIDER, VRAM_MIB, MODEL_RATE, LOADED_VOICE_SERIAL = 48, 52, 56, 60, 64
-VOICE_SERIAL, SHUTDOWN, VOICE_PATH, STATUS_MESSAGE = 68, 72, 128, 1152
+VOICE_SERIAL, SHUTDOWN, GENERATION, VOICE_PATH, STATUS_MESSAGE = 68, 72, 76, 128, 1152
 
 # Cabecera de cada ranura. SLOT_END_POSITION, solo en peticiones: posicion
 # absoluta (muestras del host) del final de la ventana, que cubre
@@ -125,6 +129,7 @@ class Canal:
         magia, version = struct.unpack_from("<II", cabecera, MAGIC)
         self.host_rate, self.max_window, self.max_result = struct.unpack_from(
             "<III", cabecera, HOST_RATE)
+        (self.generacion,) = struct.unpack_from("<I", cabecera, GENERATION)
         cabecera.close()
         if magia != MAGIA or version != VERSION:
             raise RuntimeError(f"region {nombre} con contrato desconocido")
@@ -218,7 +223,8 @@ class Canal:
 
     def latido(self) -> None:
         contador = self._u64(HEARTBEAT)
-        contador.value += 1
+        cuenta = (contador.value + 1) & 0xFFFFFFFF
+        contador.value = (self.generacion << 32) | cuenta
 
     def publicar_estado(self, estado: int, mensaje: str | None = None) -> None:
         if mensaje is not None:

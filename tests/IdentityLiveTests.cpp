@@ -72,7 +72,7 @@ TEST_CASE ("Sesion en vivo con doble-infer y la GPU", "[.][live]")
     stream.prepare (ChunkLayout::fromMilliseconds (kRate, chunkMs, 20, contextMs, deadlineMs));
     InferenceBridge bridge (stream);
     bridge.setVoice (voice);
-    REQUIRE (bridge.start (kRate, kBlock));
+    REQUIRE (bridge.start (kRate));
 
     // Esperar a que doble-infer cargue la voz antes de empezar a contar.
     const auto loadDeadline = std::chrono::steady_clock::now() + std::chrono::seconds (60);

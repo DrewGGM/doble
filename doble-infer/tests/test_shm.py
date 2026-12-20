@@ -146,6 +146,19 @@ def test_late_y_se_apaga_cuando_se_le_pide(entorno):
     assert not hilo.is_alive()
 
 
+def test_el_latido_lleva_la_generacion_con_la_que_se_lanzo(entorno):
+    """C++ sube la generacion antes de cada lanzamiento: un interprete viejo
+    que aun late mientras muere lleva la suya y no pasa por el nuevo."""
+    lado, arrancar = entorno
+    struct.pack_into("<I", lado.mem, shm.GENERATION, 7)
+    arrancar()
+    assert lado.esperar(lambda: lado.u64(shm.HEARTBEAT) >> 32 == 7)
+    struct.pack_into("<I", lado.mem, shm.GENERATION, 8)     # el relanzamiento
+    struct.pack_into("<Q", lado.mem, shm.HEARTBEAT, 0)
+    assert lado.esperar(lambda: lado.u64(shm.HEARTBEAT) != 0)
+    assert lado.u64(shm.HEARTBEAT) >> 32 == 7
+
+
 def test_late_aunque_una_conversion_tarde(entorno):
     lado, arrancar = entorno
     arrancar(retardo_s=0.8)

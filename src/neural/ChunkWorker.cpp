@@ -18,14 +18,10 @@ bool isPlayable (const std::vector<float>& samples) noexcept
                         { return std::isfinite (s) && std::abs (s) <= kMaxResultLevel; });
 }
 } // namespace
-ChunkWorker::ChunkWorker (IdentityStream& streamToFeed,
-                          Converter& converterToUse,
-                          double rate,
-                          int maxBlockSize)
+ChunkWorker::ChunkWorker (IdentityStream& streamToFeed, Converter& converterToUse, double rate)
     : stream (streamToFeed),
       converter (converterToUse),
       sampleRate (rate),
-      blockSlack (maxBlockSize),
       window (static_cast<size_t> (streamToFeed.getLayout().windowLength())),
       result (static_cast<size_t> (streamToFeed.getLayout().resultLength()))
 {
@@ -38,12 +34,28 @@ void ChunkWorker::restart() noexcept
     positionKnown = false;
     seenFlushes = stream.getFlushCount();
     lastRoundTripMicros.store (0, std::memory_order_relaxed);
+    anchor.reset();
+    lastWritten = -1;
+}
+
+void ChunkWorker::observe (int64_t writtenNow, Clock::time_point now) noexcept
+{
+    // Una posición nueva vista poco después de la vuelta anterior acaba de
+    // publicarse: ancla el reloj de la entrada. Vista al salir de una
+    // conversión, pudo publicarse en cualquier momento de ella, y no ancla.
+    const bool fresh = now - lastStep <= kFreshObservation;
+    if (writtenNow != lastWritten && (fresh || ! anchor.has_value()))
+        anchor = Anchor { writtenNow, now };
+    lastWritten = writtenNow;
+    lastStep = now;
 }
 
 bool ChunkWorker::step()
 {
     const auto& layout = stream.getLayout();
     const int64_t writtenNow = stream.getWrittenPosition();
+    const auto now = Clock::now();
+    observe (writtenNow, now);
     const int64_t complete = writtenNow / layout.chunk;
 
     if (complete <= nextChunk)
@@ -53,7 +65,7 @@ bool ChunkWorker::step()
     skipped.fetch_add (chunkIndex - nextChunk, std::memory_order_relaxed);
     nextChunk = chunkIndex + 1;
 
-    const int timeoutMs = millisecondsUntilDeadline (chunkIndex, writtenNow);
+    const int timeoutMs = millisecondsUntilDeadline (chunkIndex, writtenNow, now);
     const int64_t end = (chunkIndex + 1) * layout.chunk;
 
     if (timeoutMs <= 0 || ! stream.readInput (end, window.data(), layout.windowLength()))
@@ -62,7 +74,7 @@ bool ChunkWorker::step()
         return true;
     }
 
-    const auto started = std::chrono::steady_clock::now();
+    const auto started = Clock::now();
     // 0 = posición desconocida: tras un reinicio, la caché de F0 del otro
     // lado podría ser de la línea de tiempo anterior.
     // Un pánico borró el audio, no las posiciones: tampoco vale la caché.
@@ -75,8 +87,8 @@ bool ChunkWorker::step()
     positionKnown = true;
     const bool converted = converter.convert (window.data(), layout.windowLength(), sentEnd,
                                               result.data(), layout.resultLength(), timeoutMs);
-    const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds> (
-        std::chrono::steady_clock::now() - started);
+    const auto elapsed =
+        std::chrono::duration_cast<std::chrono::microseconds> (Clock::now() - started);
     // Un NaN de doble-infer silenciaría el bloque entero en el limitador, y
     // por la mezcla también el Modo Cuerpo: ese chunk cae a seco (FR-36).
     if (converted && isPlayable (result))
@@ -88,15 +100,22 @@ bool ChunkWorker::step()
     return true;
 }
 
-int ChunkWorker::millisecondsUntilDeadline (int64_t chunkIndex, int64_t writtenNow) const noexcept
+int ChunkWorker::millisecondsUntilDeadline (int64_t chunkIndex,
+                                            int64_t writtenNow,
+                                            Clock::time_point now) const noexcept
 {
-    // El chunk k empieza a sonar cuando la entrada llega a (k+1)C + D. La
-    // posición publicada va hasta un bloque por detrás del reloj real, y el
-    // audio no mira la ranura hasta procesar el bloque que contiene ese
-    // punto: un bloque de holgura. Publicar tarde no hace daño.
+    // El chunk k empieza a sonar cuando la entrada llega a (k+1)C + D: el
+    // audio mira la ranura al procesar el bloque que contiene ese punto, y
+    // ese bloque no llega antes de que el micrófono pase por él. Dónde está
+    // la entrada ahora se estima desde el ancla, al ritmo de la tasa: lo
+    // publicado va por detrás del reloj real, y tras una conversión larga,
+    // muy por detrás. Nunca por delante de lo ya publicado.
     const auto& layout = stream.getLayout();
-    const int64_t deadline = (chunkIndex + 1) * layout.chunk + layout.deadline + blockSlack;
-    return static_cast<int> (static_cast<double> (deadline - writtenNow) * 1000.0 / sampleRate);
+    const int64_t deadline = (chunkIndex + 1) * layout.chunk + layout.deadline;
+    const std::chrono::duration<double> sinceAnchor = now - anchor->time;
+    const auto inputNow = std::max (
+        writtenNow, anchor->written + static_cast<int64_t> (sinceAnchor.count() * sampleRate));
+    return static_cast<int> (static_cast<double> (deadline - inputNow) * 1000.0 / sampleRate);
 }
 
 } // namespace mv

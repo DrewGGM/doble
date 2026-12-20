@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Arreglado — 2026-12-20 · el puente del Modo Identidad
+- El anillo de entrada y las ranuras de salida eran una carrera de datos formal (un lado leía
+  mientras el otro escribía y luego descartaba la copia): las muestras compartidas son atómicas.
+- El trabajador daba a cada conversión hasta dos bloques más de plazo del que de verdad quedaba;
+  ahora estima el reloj de la entrada y no espera respuestas que ya no pueden sonar.
+- Un latido del intérprete viejo en los milisegundos en que aún muere pasaba por el arranque del
+  nuevo; el latido lleva ahora la generación del lanzamiento (contrato de la memoria compartida v2).
+- `prepareToPlay` congelaba la ventana mientras paraba el proceso de inferencia: el ciclo de vida
+  del puente tiene su propio lock y el temporizador no lo espera.
+
 ### Añadido — 2026-12-20 · M6, presets y medidor de carga
 - Presets JSON en `%APPDATA%/Doble/presets` y cinco de fábrica (Gigante, Pequeño, Otro cuerpo,
   Ardilla, Susurro), cada uno con lo que hace acústicamente a la vista. Un preset define el sonido

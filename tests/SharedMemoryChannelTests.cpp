@@ -230,6 +230,11 @@ TEST_CASE ("SharedMemoryChannel no acepta un estado fuera de rango", "[shm][cont
     REQUIRE (mapping != nullptr);
     auto* base = static_cast<uint8_t*> (MapViewOfFile (mapping, FILE_MAP_ALL_ACCESS, 0, 0, 0));
 
+    // Lo escribe el proceso lanzado el último: con su latido.
+    channel.resetForNewProcess();
+    const uint64_t heartbeat = uint64_t { 1 } << 32 | 1;
+    std::memcpy (base + shm::offset::heartbeat, &heartbeat, sizeof (heartbeat));
+
     // 258 truncado a uint8_t sería 2, "listo".
     const uint32_t outOfRange = 258, bogusProvider = 7;
     std::memcpy (base + shm::offset::state, &outOfRange, 4);
@@ -237,6 +242,53 @@ TEST_CASE ("SharedMemoryChannel no acepta un estado fuera de rango", "[shm][cont
     const auto status = channel.readStatus();
     CHECK (status.state == shm::InferState::failed);
     CHECK (status.provider == shm::Provider::unknown);
+
+    UnmapViewOfFile (base);
+    CloseHandle (mapping);
+}
+
+// La ventana del reinicio: muerto el lanzador del venv, el intérprete viejo
+// aún vive unos milisegundos y puede latir sobre la región ya limpia. Ese
+// latido lleva su generación y no cuenta como el arranque del nuevo, ni
+// tampoco el estado que escriba.
+TEST_CASE ("SharedMemoryChannel solo cuenta el latido del proceso lanzado el ultimo",
+           "[shm][contract]")
+{
+    SharedMemoryChannel channel;
+    REQUIRE (channel.open (kRate, kWindow, kResult));
+    HANDLE mapping =
+        OpenFileMappingW (FILE_MAP_ALL_ACCESS, FALSE, widen (channel.getName()).c_str());
+    REQUIRE (mapping != nullptr);
+    auto* base = static_cast<uint8_t*> (MapViewOfFile (mapping, FILE_MAP_ALL_ACCESS, 0, 0, 0));
+    const auto beat = [base] (uint64_t generation, uint64_t count)
+    {
+        const uint64_t value = generation << 32 | count;
+        std::memcpy (base + shm::offset::heartbeat, &value, sizeof (value));
+    };
+    const auto publishedGeneration = [base]
+    {
+        uint32_t value = 0;
+        std::memcpy (&value, base + shm::offset::generation, sizeof (value));
+        return value;
+    };
+    const uint32_t ready = static_cast<uint32_t> (shm::InferState::ready);
+
+    channel.resetForNewProcess();
+    REQUIRE (publishedGeneration() == 1);
+    beat (1, 5);
+    std::memcpy (base + shm::offset::state, &ready, 4);
+    CHECK (channel.readStatus().heartbeat == (uint64_t { 1 } << 32 | 5));
+    CHECK (channel.readStatus().state == shm::InferState::ready);
+
+    channel.resetForNewProcess();
+    REQUIRE (publishedGeneration() == 2);
+    beat (1, 1);
+    std::memcpy (base + shm::offset::state, &ready, 4);
+    CHECK (channel.readStatus().heartbeat == 0);
+    CHECK (channel.readStatus().state == shm::InferState::starting);
+
+    beat (2, 1);
+    CHECK (channel.readStatus().heartbeat == (uint64_t { 2 } << 32 | 1));
 
     UnmapViewOfFile (base);
     CloseHandle (mapping);

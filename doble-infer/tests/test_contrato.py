@@ -39,6 +39,7 @@ EQUIVALENCIAS = {
     "statusMessage": shm.STATUS_MESSAGE,
     "voiceSerial": shm.VOICE_SERIAL,
     "shutdown": shm.SHUTDOWN,
+    "generation": shm.GENERATION,
     "voicePath": shm.VOICE_PATH,
     "slotSeq": shm.SLOT_SEQ,
     "slotLength": shm.SLOT_LENGTH,

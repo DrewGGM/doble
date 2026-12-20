@@ -3,7 +3,9 @@
 #include "IdentityStream.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace mv
@@ -35,21 +37,21 @@ public:
     avanzar el tiempo a mano.
 
     Si va tarde, salta directamente al último chunk completo en vez de
-    convertir los atrasados (FR-35): esos ya no llegarían a sonar.
+    convertir los atrasados (FR-35): esos ya no llegarían a sonar. El plazo
+    que le da a cada conversión es el tiempo real que queda hasta que el
+    audio mire su ranura, ni un bloque más: esperar de más una respuesta que
+    ya no va a sonar retrasa el chunk siguiente.
 */
 class ChunkWorker
 {
 public:
-    ChunkWorker (IdentityStream& stream, Converter& converter, double sampleRate, int maxBlockSize);
+    ChunkWorker (IdentityStream& stream, Converter& converter, double sampleRate);
 
     /** Una vuelta. true si había trabajo (convertido o descartado). */
     bool step();
 
     /** Vuelve a empezar desde la posición actual del stream. */
     void restart() noexcept;
-
-    /** El bloque del host puede cambiar sin cambiar la geometría. */
-    void setBlockSize (int maxBlockSize) noexcept { blockSlack = maxBlockSize; }
 
     // Medidores (FR-41), cualquier hilo.
     int getLastRoundTripMicros() const noexcept
@@ -59,12 +61,32 @@ public:
     int64_t getChunksSkipped() const noexcept { return skipped.load (std::memory_order_relaxed); }
 
 private:
-    int millisecondsUntilDeadline (int64_t chunkIndex, int64_t writtenNow) const noexcept;
+    using Clock = std::chrono::steady_clock;
+
+    /** Una observación de la posición publicada hecha justo al publicarse:
+        dónde estaba la entrada y cuándo. */
+    struct Anchor
+    {
+        int64_t written = 0;
+        Clock::time_point time;
+    };
+
+    /** El trabajador mira cada milisegundo cuando no tiene nada que hacer:
+        una posición nueva vista a menos de esto de la vuelta anterior es de
+        este instante. */
+    static constexpr std::chrono::milliseconds kFreshObservation { 3 };
+
+    void observe (int64_t writtenNow, Clock::time_point now) noexcept;
+    int millisecondsUntilDeadline (int64_t chunkIndex,
+                                   int64_t writtenNow,
+                                   Clock::time_point now) const noexcept;
 
     IdentityStream& stream;
     Converter& converter;
     double sampleRate;
-    int blockSlack; // muestras: un bloque del host
+    std::optional<Anchor> anchor;
+    int64_t lastWritten = -1;
+    Clock::time_point lastStep;
     bool positionKnown = false;
     uint32_t seenFlushes = 0;
 

@@ -58,6 +58,15 @@ struct ChunkLayout
         escribe el resultado y publica el número; el audio lo copia cuando le
         toca y vuelve a comprobar el número.
 
+    Los dos son seqlocks: un lado puede estar leyendo una muestra mientras el
+    otro la reescribe, y la marca que se comprueba después dice si la copia
+    vale. Para que esa lectura a medias no sea una carrera de datos (que en
+    C++ es comportamiento indefinido aunque luego se descarte), cada muestra
+    compartida es un std::atomic<float> con orden relajado, y las vallas
+    ordenan las muestras respecto a la marca (Boehm, «Can seqlocks get along
+    with programming language memory models?», 2012). En x86-64 un acceso
+    relajado es la misma instrucción que uno normal.
+
     Cuando le toca un chunk que no llegó a tiempo, sale la señal seca
     —retrasada la misma latencia, sin salto temporal— y se cuenta como bloque
     perdido (FR-35, FR-36). Lo que llega tarde se ignora: encolarlo
@@ -67,6 +76,10 @@ class IdentityStream
 {
 public:
     static constexpr int kResultSlots = 4;
+
+    /** Muestras que leen y escriben a la vez el audio y el trabajador. */
+    using SharedSamples = std::vector<std::atomic<float>>;
+    static_assert (std::atomic<float>::is_always_lock_free);
 
     /** Reserva todo. Cambiar de geometría exige volver a llamarla con el
         audio parado (suspendProcessing). */
@@ -109,7 +122,7 @@ private:
     struct ResultSlot
     {
         std::atomic<int64_t> chunkIndex { -1 };
-        std::vector<float> samples;
+        SharedSamples samples;
     };
 
     void startChunk (int64_t chunkIndex, bool forceDry) noexcept;
@@ -117,7 +130,7 @@ private:
 
     ChunkLayout layout;
 
-    std::vector<float> inputRing; // potencia de 2 para indexar con máscara
+    SharedSamples inputRing; // potencia de 2 para indexar con máscara
     int64_t ringMask = 0;
     std::atomic<int64_t> written { 0 };
 

@@ -10,7 +10,7 @@
 | ADR-006 | Dos modos: Cuerpo (DSP) e Identidad (neuronal) | Aceptada | 2026-09-04 |
 | ADR-007 | Inferencia en un proceso Python aparte, no dentro del plugin | Aceptada · **nota 2026-12-20** | 2026-09-04 |
 | ADR-008 | Baseline de calidad aplicable con MSVC y JUCE | Aceptada | 2026-12-20 |
-| ADR-009 | Troceado, plazos y puente del Modo Identidad | Aceptada | 2026-12-20 |
+| ADR-009 | Troceado, plazos y puente del Modo Identidad | Aceptada · **enmendada 2026-12-20** | 2026-12-20 |
 | ADR-010 | El Modo Cuerpo: envolvente, F0, tono y laboratorio | Aceptada | 2026-12-20 |
 | ADR-011 | El carácter: aliento y micro-variación | Aceptada | 2026-12-20 |
 | ADR-012 | Presets y medidor de carga | Aceptada | 2026-12-20 |
@@ -517,6 +517,30 @@ modos a la vez cuesta la STFT del Modo Cuerpo también en Identidad (poco, frent
 2. **SOLA (búsqueda de la mejor alineación en la costura), como el modo en tiempo real de RVC.**
    Aplazada: el sintetizador recibe contexto y produce cabezas coherentes con la cola anterior; si
    la escucha encuentra costuras con fase rota, se añade en el trabajador sin tocar el audio.
+
+### Enmienda 2026-12-20 — cuatro holguras del puente, cerradas
+- **Las muestras compartidas son atómicas.** El anillo de entrada y las ranuras de salida son
+  seqlocks: un lado puede leer una muestra mientras el otro la reescribe, y la marca posterior dice
+  si la copia vale. Esa lectura a medias era una carrera de datos, comportamiento indefinido en C++
+  aunque luego se descartara. Ahora cada muestra es un `std::atomic<float>` con orden relajado y
+  las vallas ordenan las muestras respecto a la marca (Boehm, 2012); el audio pone además una valla
+  de liberación al empezar cada bloque, para que quien lea una muestra nueva vea la posición
+  publicada antes. En x86-64 los accesos relajados son las mismas instrucciones.
+- **El plazo del trabajador es el tiempo real que queda.** Antes daba a cada conversión el plazo
+  contado desde la posición publicada, más un bloque de holgura: hasta dos bloques de más, que el
+  trabajador pasaba esperando una respuesta que ya no podía sonar mientras el chunk siguiente
+  esperaba. Ahora ancla el reloj de la entrada cuando ve una posición recién publicada (en sus
+  sondeos de 1 ms) y estima desde ahí dónde está el micrófono, también tras una conversión larga.
+- **El latido lleva la generación del lanzamiento** (contrato v2). Muerto el lanzador del venv, el
+  intérprete viejo vive unos 6 ms y podía latir sobre la región ya limpia: ese latido pasaba por el
+  arranque del nuevo, lo daba por servido con el plazo de cuelgue de 3 s en vez del de arranque de
+  30 s, y un nuevo que tardara en importar ONNX Runtime podía morir por "colgado". C++ sube la
+  generación antes de cada lanzamiento, doble-infer la lleva en los 32 bits altos de cada latido y
+  no cuenta nada de lo que publique otra.
+- **Parar el puente no retiene el lock del estado.** `prepareToPlay` paraba el proceso (hasta
+  segundos) con el lock que el temporizador y la UI toman en cada vuelta, y congelaba la ventana.
+  Ahora el ciclo de vida del puente va con un lock propio, que el temporizador sólo intenta: si el
+  host lo está usando, esa vuelta se salta.
 
 ---
 

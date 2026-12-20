@@ -98,6 +98,7 @@ bool SharedMemoryChannel::open (uint32_t hostRate, uint32_t windowCapacity, uint
     writeU32 (at (shm::offset::maxResult), maxResult);
     nextSeq = 1;
     voiceSerial = 0;
+    generation = 0;
     return true;
 }
 
@@ -218,6 +219,7 @@ void SharedMemoryChannel::resetForNewProcess() noexcept
         writeU32 (at (field), 0);
     std::memset (at (shm::offset::voicePath), 0, shm::kVoicePathBytes);
     std::memset (at (shm::offset::statusMessage), 0, shm::kStatusBytes);
+    writeU32 (at (shm::offset::generation), ++generation);
     std::atomic_thread_fence (std::memory_order_release);
 
     nextSeq = 1;
@@ -239,7 +241,11 @@ InferStatus SharedMemoryChannel::readStatus() const
     if (! isOpen())
         return status;
 
-    status.heartbeat = seqAt (at (shm::offset::heartbeat)).load (std::memory_order_acquire);
+    const auto heartbeat = seqAt (at (shm::offset::heartbeat)).load (std::memory_order_acquire);
+    constexpr int kGenerationShift = 32;
+    if (heartbeat == 0 || heartbeat >> kGenerationShift != generation)
+        return status;
+    status.heartbeat = heartbeat;
     // Lo escribe otro proceso: un valor fuera de rango no se convierte en un
     // estado válido por truncado.
     const auto state = readU32 (at (shm::offset::state));

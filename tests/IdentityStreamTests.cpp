@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <thread>
 #include <vector>
 
 using namespace mv;
@@ -36,16 +37,18 @@ struct FakeConverter final : Converter
     int failEvery = 0; // 0 = nunca; n = falla un chunk de cada n
     int calls = 0;
     int64_t lastEnd = -1;
+    int lastTimeoutMs = -1;
 
     bool convert (const float* window,
                   int windowLength,
                   int64_t endPosition,
                   float* out,
                   int outLength,
-                  int) override
+                  int timeoutMs) override
     {
         ++calls;
         lastEnd = endPosition;
+        lastTimeoutMs = timeoutMs;
         if (failEvery > 0 && calls % failEvery == 0)
             return false;
         for (int i = 0; i < outLength; ++i)
@@ -112,7 +115,7 @@ TEST_CASE ("Con un modelo identidad las costuras no se notan", "[identity][n2]")
     IdentityStream stream;
     stream.prepare (testLayout());
     FakeConverter converter;
-    ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+    ChunkWorker worker (stream, converter, kSampleRate);
 
     const auto input = makeSine (96000, 233.0f);
     const auto output = run (stream, worker, input);
@@ -128,7 +131,7 @@ TEST_CASE ("Un modelo que cambia la voz suena entero y alineado", "[identity][n2
     stream.prepare (testLayout());
     FakeConverter converter;
     converter.gain = 0.5f;
-    ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+    ChunkWorker worker (stream, converter, kSampleRate);
 
     const auto input = makeSine (96000, 180.0f);
     const auto output = run (stream, worker, input);
@@ -143,7 +146,7 @@ TEST_CASE ("Sin resultados sale la senal seca y nunca silencio", "[identity][n2]
     IdentityStream stream;
     stream.prepare (testLayout());
     FakeConverter converter;
-    ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+    ChunkWorker worker (stream, converter, kSampleRate);
 
     const auto input = makeSine (48000, 300.0f);
     const auto output = run (stream, worker, input, [] (size_t) { return true; });
@@ -167,7 +170,7 @@ TEST_CASE ("Un resultado no finito o desmedido cae a seco", "[identity][n2]")
         stream.prepare (testLayout());
         FakeConverter converter;
         converter.gain = gain;
-        ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+        ChunkWorker worker (stream, converter, kSampleRate);
 
         const auto input = makeSine (48000, 300.0f);
         const auto output = run (stream, worker, input);
@@ -186,7 +189,7 @@ TEST_CASE ("Tras un atasco se descarta lo atrasado y no se acumula desfase", "[i
     stream.prepare (testLayout());
     FakeConverter converter;
     converter.gain = 0.5f;
-    ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+    ChunkWorker worker (stream, converter, kSampleRate);
 
     const auto input = makeSine (144000, 210.0f);
     // Medio segundo de GPU ocupada, del bloque 60 al 154.
@@ -214,7 +217,7 @@ TEST_CASE ("Los cambios entre humedo y seco son fundidos y sin clicks", "[identi
     FakeConverter converter;
     converter.gain = 0.5f;
     converter.failEvery = 3;
-    ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+    ChunkWorker worker (stream, converter, kSampleRate);
 
     const std::vector<float> input (96000, 0.5f);
     const auto output = run (stream, worker, input);
@@ -301,7 +304,7 @@ TEST_CASE ("Tras flush no suena lo de antes y la posicion se vuelve a mandar des
     stream.prepare (testLayout());
     FakeConverter converter;
     converter.gain = 0.5f; // húmedo = 0.125, seco = 0.25
-    ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+    ChunkWorker worker (stream, converter, kSampleRate);
 
     // Hasta el final del chunk 1 con el trabajador al día: su resultado está
     // publicado pero aún no ha sonado.
@@ -332,7 +335,7 @@ TEST_CASE ("IdentityStream no asigna memoria en el hilo de audio", "[identity][r
     IdentityStream stream;
     stream.prepare (testLayout());
     FakeConverter converter;
-    ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+    ChunkWorker worker (stream, converter, kSampleRate);
 
     auto buffer = makeSine (48128, 200.0f); // múltiplo de kBlock
     for (size_t pos = 0; pos < buffer.size(); pos += kBlock)
@@ -344,4 +347,43 @@ TEST_CASE ("IdentityStream no asigna memoria en el hilo de audio", "[identity][r
         }
         worker.step();
     }
+}
+
+// FR-35: el plazo de cada conversión es lo que de verdad queda hasta que el
+// audio mire su ranura. Recién completado un chunk quedan D = 40 ms, ni un
+// bloque más; si el reloj real ya pasó de ahí, no se espera a nadie.
+TEST_CASE ("El trabajador da a cada chunk el tiempo real que le queda", "[identity][n2]")
+{
+    const auto feed = [] (IdentityStream& stream, ChunkWorker& worker, int blocks)
+    {
+        std::vector<float> block (kBlock, 0.1f);
+        for (int b = 0; b < blocks; ++b)
+        {
+            stream.process (block.data(), kBlock);
+            worker.step();
+        }
+    };
+    IdentityStream stream;
+    stream.prepare (testLayout());
+    FakeConverter converter;
+    ChunkWorker worker (stream, converter, kSampleRate);
+
+    feed (stream, worker, testLayout().chunk / kBlock);
+    REQUIRE (converter.calls == 1);
+    CHECK (converter.lastTimeoutMs > 0);
+    CHECK (converter.lastTimeoutMs <= 40);
+
+    // El siguiente chunk se completa, pero el trabajador no lo ve hasta
+    // 60 ms después: ya tendría que estar sonando.
+    std::vector<float> block (kBlock, 0.1f);
+    for (int b = 0; b < testLayout().chunk / kBlock - 1; ++b)
+    {
+        stream.process (block.data(), kBlock);
+        worker.step();
+    }
+    stream.process (block.data(), kBlock);
+    std::this_thread::sleep_for (std::chrono::milliseconds (60));
+    worker.step();
+    CHECK (converter.calls == 1);
+    CHECK (worker.getChunksSkipped() == 1);
 }
