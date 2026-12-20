@@ -38,6 +38,7 @@ inline constexpr const char* chunkMs = "chunkMs";
 
 // Añadidos en la versión 3: el laboratorio del Modo Cuerpo.
 inline constexpr const char* cepstralOrder = "cepstralOrder";
+inline constexpr const char* phaseLocking = "phaseLocking";
 } // namespace ParamID
 
 /** Pista de versión de juce::ParameterID: la del layout en que nació cada

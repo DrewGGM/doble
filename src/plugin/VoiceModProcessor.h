@@ -79,6 +79,7 @@ private:
     std::atomic<float>* panicParam = nullptr;
     std::atomic<float>* modeParam = nullptr;
     std::atomic<float>* cepstralOrderParam = nullptr;
+    std::atomic<float>* phaseLockingParam = nullptr;
 
     // Después de engine y apvts: los usa en su constructor.
     IdentityController identity;

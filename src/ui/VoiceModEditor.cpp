@@ -23,6 +23,7 @@ constexpr int kIdentityHeight = 6 * 32;
 constexpr int kSpectrumHeight = 180;
 constexpr int kLabRowHeight = 28;
 constexpr int kLabLabelWidth = 120;
+constexpr int kLabToggleWidth = 150;
 constexpr int kLabGap = 8;
 constexpr int kSectionGap = 16;
 constexpr int kMargin = 16;
@@ -65,6 +66,14 @@ VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     cepstralOrder.slider.setTooltip (
         "Coeficientes que forman la envolvente: pocos la alisan, muchos siguen los armonicos");
     cepstralOrder.label.setJustificationType (juce::Justification::centredLeft);
+
+    phaseLockingButton.setColour (juce::ToggleButton::textColourId, kInk);
+    phaseLockingButton.setColour (juce::ToggleButton::tickColourId, kSource);
+    phaseLockingButton.setColour (juce::ToggleButton::tickDisabledColourId, kInk);
+    phaseLockingButton.setTooltip ("Apagalo para oir la phasiness que quita (experimento de M4)");
+    addAndMakeVisible (phaseLockingButton);
+    phaseLockingAttachment = std::make_unique<ButtonAttachment> (
+        processor.apvts, ParamID::phaseLocking, phaseLockingButton);
 
     // Codificación de color: naranja = fuente, azul = filtro.
     pitch.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
@@ -176,6 +185,7 @@ void VoiceModEditor::resized()
     spectrumView.setBounds (area.removeFromTop (kSpectrumHeight));
     area.removeFromTop (kLabGap);
     auto lab = area.removeFromTop (kLabRowHeight);
+    phaseLockingButton.setBounds (lab.removeFromRight (kLabToggleWidth));
     cepstralOrder.label.setBounds (lab.removeFromLeft (kLabLabelWidth));
     cepstralOrder.slider.setBounds (lab);
     area.removeFromTop (kSectionGap);

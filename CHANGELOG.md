@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido — 2026-12-20 · M4, el tono
+- `PhaseVocoder`: desplazamiento de tono sobre el residuo, llevando cada pico con su región a su
+  frecuencia nueva, con bloqueo de fase por picos (parámetro `phaseLocking` para el A/B). El tono
+  se suaviza trama a trama en 20 ms.
+- Test 3 del blueprint (220 Hz +12 st → 440 ± 2 Hz) y la prueba de que el tono no arrastra las
+  formantes.
+
 ### Añadido — 2026-12-20 · M3, el laboratorio
 - `SpectralEnvelope`: envolvente por liftrado cepstral con el orden como parámetro
   (`cepstralOrder`, 60 por defecto tras medir que con 40 los formantes bajos caían un bin abajo,

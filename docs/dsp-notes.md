@@ -184,6 +184,13 @@ menos del 0.5 % y no se va a la octava con una voz de formante en 800 Hz.
 
 **Observaciones:**
 
+*Medido por los tests (2026-12-20):* la primera versión estiraba el espectro bin a bin, como el
+phase vocoder de los libros, y un seno de 220 Hz subido una octava salía latiendo a la frecuencia
+de las tramas: el detector medía 63 Hz. Estirar el espectro estira el lóbulo de la ventana, que es
+como acortarla. Llevar cada pico con su región a su sitio nuevo lo quita: el seno desplazado varía
+menos de 1 dB de amplitud. Con una voz de formantes en 900 y 2200 Hz, el tono ×0.75 o ×1.5 deja
+los armónicos nuevos sobre la envolvente original (a menos de 5 dB), no sobre la desplazada.
+
 ---
 
 ## M5 — Formantes independientes: la tesis

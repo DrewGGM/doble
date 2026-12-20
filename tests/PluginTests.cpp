@@ -168,6 +168,7 @@ TEST_CASE ("Los parametros del contrato existen con su valor por defecto", "[plu
         { "chunkMs", 0.0f, 5.0f, 2.0f },
         // Layout v3: el laboratorio del Modo Cuerpo.
         { "cepstralOrder", 10.0f, 100.0f, 60.0f },
+        { "phaseLocking", 0.0f, 1.0f, 1.0f },
     };
 
     for (const auto& e : contract)

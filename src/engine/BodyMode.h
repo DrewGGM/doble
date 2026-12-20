@@ -1,6 +1,8 @@
 #pragma once
 
+#include "EngineParameters.h"
 #include "SpectrumFifo.h"
+#include "dsp/PhaseVocoder.h"
 #include "dsp/PitchDetector.h"
 #include "dsp/SpectralEnvelope.h"
 #include "dsp/StftEngine.h"
@@ -18,10 +20,12 @@ namespace mv
 
         env       = SpectralEnvelope::estimate(|X|)        ← EL FILTRO
         residual  = X / max(env, eps)                      ← LA FUENTE
-        X'        = env · residual
+        residual' = PhaseVocoder::shift(residual, tono)
+        X'        = env · residual'
 
-    Sin nada que mover, la trama sale igual que entró (test 2). Cada trama de
-    análisis sale además hacia la UI por SpectrumFifo.
+    Con el tono en 0 la trama sale igual que entró (test 2). La razón de tono
+    se suaviza trama a trama en 20 ms (FR-18), y cada trama de análisis sale
+    además hacia la UI por SpectrumFifo.
 */
 class BodyMode
 {
@@ -37,7 +41,7 @@ public:
 
     /** In-place, seguro para el hilo de audio. La salida va retrasada
         getLatencySamples() respecto a la entrada. */
-    void process (float* samples, int numSamples, int cepstralOrder) noexcept;
+    void process (float* samples, int numSamples, const EngineParameters& params) noexcept;
 
     int getLatencySamples() const noexcept { return stft->getLatencySamples(); }
     int getFftSize() const noexcept { return stft->getFftSize(); }
@@ -51,12 +55,17 @@ private:
 
     std::unique_ptr<StftEngine> stft;
     std::unique_ptr<SpectralEnvelope> envelope;
+    PhaseVocoder vocoder;
     PitchDetector pitchDetector;
     SpectrumFifo spectrum;
     int order = SpectralEnvelope::kDefaultCepstralOrder; // el del bloque en curso
 
+    // Razón por trama: avanza una vez por salto, no por muestra.
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> pitch { 1.0f };
+
     std::vector<float> magnitudes;
     std::vector<float> envelopeIn;
+    std::vector<juce::dsp::Complex<float>> residual;
 };
 
 } // namespace mv

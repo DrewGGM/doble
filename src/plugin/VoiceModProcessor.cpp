@@ -18,6 +18,7 @@ VoiceModProcessor::VoiceModProcessor()
       panicParam (apvts.getRawParameterValue (ParamID::panic)),
       modeParam (apvts.getRawParameterValue (ParamID::mode)),
       cepstralOrderParam (apvts.getRawParameterValue (ParamID::cepstralOrder)),
+      phaseLockingParam (apvts.getRawParameterValue (ParamID::phaseLocking)),
       identity (*this, engine, apvts)
 {
 }
@@ -62,6 +63,7 @@ EngineParameters VoiceModProcessor::readParameters() const noexcept
     p.panic = panicParam->load() > 0.5f;
     p.identityMix = modeParam->load() > 0.5f ? 1.0f : 0.0f;
     p.cepstralOrder = juce::roundToInt (cepstralOrderParam->load());
+    p.phaseLocking = phaseLockingParam->load() > 0.5f;
     return p;
 }
 

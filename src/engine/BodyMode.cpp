@@ -1,5 +1,6 @@
 #include "BodyMode.h"
 
+#include <algorithm>
 #include <complex>
 
 namespace mv
@@ -23,23 +24,30 @@ void BodyMode::prepare (double sampleRate, int fftOrder)
     }
     stft->prepare();
     envelope->prepare();
+    vocoder.prepare (stft->getFftSize(), stft->getHopSize());
     pitchDetector.prepare (sampleRate);
+    pitch.reset (sampleRate / stft->getHopSize(), EngineParameters::kSmoothingSeconds);
 
     const auto numBins = static_cast<size_t> (stft->getNumBins());
     magnitudes.assign (numBins, 0.0f);
     envelopeIn.assign (numBins, 0.0f);
+    residual.assign (numBins, {});
     reset();
 }
 
 void BodyMode::reset() noexcept
 {
     stft->reset();
+    vocoder.reset();
     pitchDetector.reset();
+    pitch.setCurrentAndTargetValue (pitch.getTargetValue());
 }
 
-void BodyMode::process (float* samples, int numSamples, int cepstralOrder) noexcept
+void BodyMode::process (float* samples, int numSamples, const EngineParameters& params) noexcept
 {
-    order = cepstralOrder;
+    order = params.cepstralOrder;
+    pitch.setTargetValue (params.pitchRatio);
+    vocoder.setPhaseLocking (params.phaseLocking);
     pitchDetector.process (samples, numSamples);
     stft->process (samples, numSamples, &BodyMode::processFrame, this);
 }
@@ -56,8 +64,24 @@ void BodyMode::transform (juce::dsp::Complex<float>* bins, int numBins) noexcept
 
     envelope->estimate (magnitudes.data(), envelopeIn.data(), order);
 
+    // La fuente: lo que queda al quitar la envolvente. El tono sólo se mueve
+    // aquí, así que las formantes se quedan donde estaban.
+    for (int k = 0; k < numBins; ++k)
+    {
+        const auto at = static_cast<size_t> (k);
+        residual[at] = bins[k] / std::max (envelopeIn[at], SpectralEnvelope::kMagnitudeFloor);
+    }
+    const float pitchRatio = pitch.getNextValue();
+    vocoder.process (residual.data(), numBins, pitchRatio);
+
+    for (int k = 0; k < numBins; ++k)
+    {
+        const auto at = static_cast<size_t> (k);
+        bins[k] = residual[at] * envelopeIn[at];
+    }
+
     spectrum.push (magnitudes.data(), envelopeIn.data(), envelopeIn.data(), numBins,
-                   pitchDetector.getF0(), 1.0f);
+                   pitchDetector.getF0(), pitchRatio);
 }
 
 } // namespace mv

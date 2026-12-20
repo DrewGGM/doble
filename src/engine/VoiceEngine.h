@@ -27,10 +27,6 @@ namespace mv
 class VoiceEngine
 {
 public:
-    /** Rampa de cualquier cambio de parámetro continuo (FR-18): sin ella,
-        mover un slider produce "zipper noise", escalones audibles. */
-    static constexpr double kSmoothingSeconds = 0.02;
-
     /** A partir de aquí la entrada se considera saturada: el aviso de clip
         se refiere al micrófono, no a la salida (caso borde del PRD). */
     static constexpr float kInputClipLevel = 0.999f;
@@ -82,7 +78,7 @@ public:
 
 private:
     void processChunk (float* samples, int numSamples, const EngineParameters& params) noexcept;
-    void processBody (float* samples, int numSamples, int cepstralOrder) noexcept;
+    void processBody (float* samples, int numSamples, const EngineParameters& params) noexcept;
     void resetSignalPath() noexcept;
     void fadeInInput (float* samples, int numSamples) noexcept;
     void delayDry (const float* samples, int numSamples) noexcept;

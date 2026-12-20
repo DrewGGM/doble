@@ -15,6 +15,10 @@ namespace mv
 */
 struct EngineParameters
 {
+    /** Rampa de cualquier cambio de parámetro continuo (FR-18): sin ella,
+        mover un slider produce "zipper noise", escalones audibles. */
+    static constexpr double kSmoothingSeconds = 0.02;
+
     /** Razón de desplazamiento de tono. 1.0 = sin cambio.
         Deriva de semitonos: ratio = 2^(st/12). Actúa sobre LA FUENTE. */
     float pitchRatio = 1.0f;
@@ -27,6 +31,10 @@ struct EngineParameters
         la señal mientras nada se mueva: sólo decide dónde se corta entre
         fuente y filtro. */
     int cepstralOrder = SpectralEnvelope::kDefaultCepstralOrder;
+
+    /** Bloqueo de fase por picos en el phase vocoder (FR-9). Apagarlo es el
+        experimento A/B de M4; con el tono en 0 no cambia nada. */
+    bool phaseLocking = true;
 
     /** Mezcla de aliento, 0.0 a 1.0. Ruido conformado por la
         envolvente actual, nunca ruido blanco plano (FR-15). */

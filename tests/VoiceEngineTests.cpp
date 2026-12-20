@@ -2,7 +2,6 @@
 
 #include "engine/VoiceEngine.h"
 #include "RtSafety.h"
-#include "Signals.h"
 
 #include <algorithm>
 #include <cmath>
@@ -338,28 +337,4 @@ TEST_CASE ("VoiceEngine cambia de modo con fundido y sin escalones de nivel", "[
     const auto latency = static_cast<size_t> (engine.getIdentityLatencySamples());
     REQUIRE (std::abs (output.back() - kSlope * static_cast<float> (output.size() - 1 - latency))
              < 1.0e-4f);
-}
-
-// FR-24 a FR-26: el análisis de cada trama llega a la UI por la FIFO, con el
-// F0 y la envolvente de la voz. Si la UI no recoge, el audio descarta y sigue.
-TEST_CASE ("VoiceEngine publica espectro, envolvente y F0 para la UI", "[engine][m3]")
-{
-    VoiceEngine engine;
-    engine.prepare (kSampleRate, 512);
-    const auto voice = mv::test::formantVoice (96 * 512, 150.0f, 900.0f);
-    std::vector<float> output (voice);
-    for (size_t pos = 0; pos < output.size(); pos += 512)
-        engine.process (output.data() + pos, 512, EngineParameters {});
-
-    SpectrumFifo::Frame frame;
-    REQUIRE (engine.getSpectrum().pullLatest (frame));
-    REQUIRE (frame.numBins == engine.getLatencySamples() / 2 + 1);
-    CHECK (std::abs (frame.f0 - 150.0f) < 1.5f);
-    CHECK (frame.shiftedEnvelope == frame.envelope);
-
-    const auto order = static_cast<int> (std::log2 (engine.getLatencySamples()));
-    CHECK (std::abs (mv::test::peakHz (frame.envelope, order, 200.0f, 6000.0f) - 900.0f) < 50.0f);
-
-    // Vaciada la cola, no hay trama nueva hasta el siguiente análisis.
-    REQUIRE_FALSE (engine.getSpectrum().pullLatest (frame));
 }

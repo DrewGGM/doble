@@ -30,7 +30,10 @@ namespace mv
     los picos espectrales y los bins de alrededor heredan la corrección de
     fase de su pico. Lo mitiga; no lo elimina.
 
-    NO IMPLEMENTADO TODAVÍA · M4 · T4.1-T4.3
+    Para cambiar el tono, cada pico se lleva con su región entera a su
+    frecuencia nueva (el desplazamiento de picos del mismo artículo). Estirar
+    el espectro bin a bin ensancharía cada parcial, que es como acortar la
+    ventana: el resultado late a la frecuencia de las tramas.
 */
 class PhaseVocoder
 {
@@ -38,25 +41,31 @@ public:
     void prepare (int fftSize, int hopSize);
     void reset() noexcept;
 
-    /** Desplaza el residuo por el factor dado. 1.0 = sin cambio.
+    /** Desplaza el residuo por el factor dado. 1.0 = sin cambio, y entonces
+        los bins salen intactos.
         Mantiene el estado de fase entre llamadas: NO es una función pura,
         y por eso reset() importa al cambiar de dispositivo. */
     void process (juce::dsp::Complex<float>* bins, int numBins, float pitchRatio) noexcept;
 
-    /** Activa el bloqueo de fase por picos. Déjalo en false la primera vez
-        que lo implementes: escuchar la diferencia A/B es la mitad de lo
-        que se aprende en M4. */
+    /** Bloqueo de fase por picos, activo por defecto (FR-9). Apagarlo es el
+        experimento A/B de M4: oír la phasiness que quita. */
     void setPhaseLocking (bool shouldLock) noexcept { phaseLocking = shouldLock; }
 
 private:
-    int fftSize = 1024;
-    int hopSize = 256;
-    bool phaseLocking = false;
+    void analyse (const juce::dsp::Complex<float>* bins, int numBins) noexcept;
+    int findPeaks (int numBins) noexcept;
+    void shiftRegion (int peak, int first, int last, int numBins, float pitchRatio) noexcept;
 
-    std::vector<float> lastPhase;     // fase de la trama anterior
-    std::vector<float> sumPhase;      // fase acumulada de síntesis
-    std::vector<float> trueFrequency; // frecuencia real estimada por bin
-    std::vector<float> magnitudeOut;
+    float expectedAdvance = 0.0f; // 2π·H/N: lo que avanza la fase de un bin por salto
+    bool phaseLocking = true;
+
+    std::vector<float> lastPhase;      // fase de análisis de la trama anterior
+    std::vector<float> analysisPhase;  // fase de análisis de esta trama
+    std::vector<float> trueFrequency;  // frecuencia real estimada por bin, en bins
+    std::vector<float> magnitude;      // del residuo que entra
+    std::vector<float> synthesisPhase; // la fase que sonó en cada bin la trama anterior
+    std::vector<juce::dsp::Complex<float>> shifted;
+    std::vector<int> peaks;
 };
 
 } // namespace mv

@@ -33,8 +33,8 @@ void VoiceEngine::prepare (double sampleRate, int maxBlockSize, const ChunkLayou
     identity.prepare (identityLayout);
     limiter.prepare (sampleRate);
     inputFadeStep = 1000.0f / (SafetyLimiter::kFadeInMs * static_cast<float> (sampleRate));
-    outputGain.reset (sampleRate, kSmoothingSeconds);
-    dryWet.reset (sampleRate, kSmoothingSeconds);
+    outputGain.reset (sampleRate, EngineParameters::kSmoothingSeconds);
+    dryWet.reset (sampleRate, EngineParameters::kSmoothingSeconds);
     identityMix.reset (sampleRate, kModeCrossfadeSeconds);
 
     // El camino seco se retrasa exactamente la latencia del STFT, para que
@@ -127,7 +127,7 @@ void VoiceEngine::processChunk (float* samples,
     // fundido y el anillo del Modo Identidad nunca se queda sin entrada.
     std::copy (samples, samples + numSamples, identityScratch.begin());
     identity.process (identityScratch.data(), numSamples, params.bypass);
-    processBody (samples, numSamples, params.cepstralOrder);
+    processBody (samples, numSamples, params);
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -141,10 +141,12 @@ void VoiceEngine::processChunk (float* samples,
     limiter.process (samples, numSamples);
 }
 
-void VoiceEngine::processBody (float* samples, int numSamples, int cepstralOrder) noexcept
+void VoiceEngine::processBody (float* samples,
+                               int numSamples,
+                               const EngineParameters& params) noexcept
 {
     delayDry (samples, numSamples);
-    body.process (samples, numSamples, cepstralOrder);
+    body.process (samples, numSamples, params);
 
     for (int i = 0; i < numSamples; ++i)
     {

@@ -537,6 +537,12 @@ a la pantalla.
   dos tramos que compara, primer máximo que llega al 90 % del más alto y parábola para afinar.
   Trama propia que cubre dos periodos de 60 Hz (2048 muestras a 48 kHz) y un análisis cada media
   trama. No depende de la N de la STFT, y por debajo de una claridad de 0.35 devuelve 0.
+- **Tono por desplazamiento de picos** (Laroche & Dolson): en cada trama se buscan los picos del
+  residuo, y cada uno se lleva con su región (hasta medio camino de sus vecinos) al bin más cercano
+  a su frecuencia real por la razón; la fracción que falta la pone el avance de fase. Con bloqueo,
+  los bins de la región conservan respecto al pico la fase que tenían; sin él (el A/B de M4,
+  parámetro `phaseLocking`), cada bin acumula la suya. Con razón exactamente 1 los bins no se
+  tocan.
 - **Audio → UI por `SpectrumFifo`**: un `juce::AbstractFifo` de tres tramas (espectro, envolvente
   y envolvente desplazada, F0 y razón de tono), con la memoria reservada una vez para N = 2048.
   Si la UI no ha recogido, la trama se descarta. F1, F2 y F3 los busca la UI sobre la envolvente,
@@ -553,3 +559,7 @@ aproximados, como dice FR-26.
 1. **Envolvente verdadera (*true envelope*) o LPC.** Siguen mejor los picos, pero iteran o pueden
    volverse inestables al modificarlas (ADR-002). Quedan para el cuaderno.
 2. **YIN para F0.** Precisión parecida; McLeod sale directo de la misma autocorrelación por FFT.
+3. **Estirar el espectro bin a bin** (cada bin de salida lee el de entrada en j / razón), el
+   phase vocoder de manual. Rechazada por medida: estira también el lóbulo de cada parcial, que
+   es como acortar la ventana, y la salida late a la frecuencia de las tramas. Un seno de 220 Hz
+   subido una octava medía 63 Hz en el detector, por el batido.

@@ -46,6 +46,8 @@ private:
 
     LabelledSlider pitch, formant, breath, jitter, dryWet, gain;
     LabelledSlider cepstralOrder; // laboratorio: dónde se corta fuente / filtro
+    juce::ToggleButton phaseLockingButton { "Bloqueo de fase" };
+    std::unique_ptr<ButtonAttachment> phaseLockingAttachment;
 
     juce::TextButton panicButton { "PANICO" };
     std::unique_ptr<ButtonAttachment> panicAttachment;

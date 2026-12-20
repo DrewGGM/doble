@@ -80,6 +80,9 @@ APVTS::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<juce::AudioParameterInt> (
         juce::ParameterID { ParamID::cepstralOrder, kBodyLabLayoutVersion }, "Orden cepstral",
         kMinCepstralOrder, kMaxCepstralOrder, SpectralEnvelope::kDefaultCepstralOrder));
+    layout.add (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { ParamID::phaseLocking, kBodyLabLayoutVersion }, "Bloqueo de fase",
+        true));
 
     return layout;
 }

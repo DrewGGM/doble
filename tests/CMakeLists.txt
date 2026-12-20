@@ -16,7 +16,9 @@ set(MV_CORE_TEST_SOURCES
     SafetyLimiterTests.cpp
     SpectralEnvelopeTests.cpp
     PitchDetectorTests.cpp
+    PhaseVocoderTests.cpp
     VoiceEngineTests.cpp
+    BodyModeTests.cpp
     IdentityStreamTests.cpp
     SharedMemoryChannelTests.cpp
     IdentityLiveTests.cpp)

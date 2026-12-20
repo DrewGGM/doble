@@ -560,6 +560,20 @@ formantes independientes (M5). Ya no bloquean nada. Dos razones para hacerlos ig
 - [ ] Ver tu voz en pantalla (los experimentos del cuaderno: vocales, susurro, la misma vocal a
       distintos tonos) — **pendiente de verificación manual** (micrófono).
 
+**Estado M4 (2026-12-20).**
+
+- [x] `PhaseVocoder` sobre el residuo, con avance de fase corregido y bloqueo de fase por picos
+      (FR-9): cada pico se traslada con su región a su frecuencia nueva (ADR-010). Parámetro
+      `phaseLocking` para el A/B. Tests: con razón 1 los bins salen intactos; un seno desplazado
+      de ×0.5 a ×2 mide su frecuencia nueva a menos del 0.5 %, con y sin bloqueo; con bloqueo su
+      amplitud varía menos de 1 dB; el silencio sigue en silencio.
+- [x] Test 3 del blueprint: un seno de 220 Hz con +12 st mide 440 ± 2 Hz a la salida del motor.
+- [x] El tono mueve la fuente y deja las formantes (FR-9, FR-13): con F0 de 120 a 200 Hz y el
+      tono ×0.75 o ×1.5, los armónicos nuevos siguen la envolvente original a menos de 5 dB, y a
+      más del doble de eso la envolvente desplazada con el tono.
+- [ ] Cómo suena: la phasiness, el A/B del bloqueo y las oclusivas — **pendiente de
+      verificación manual** (oído).
+
 ### M7 — Cuaderno y cierre · 3 días
 
 `dsp-notes.md`, README con la guía de ruteo, ADRs cerrados.
