@@ -53,10 +53,7 @@ public:
 
         Interpolación lineal entre bins; en los extremos se extrapola con el
         último valor válido para no salirse del rango (caso borde del PRD). */
-    static void warp (const float* envelope,
-                      float* envelopeOut,
-                      int numBins,
-                      float ratio) noexcept;
+    static void warp (const float* envelope, float* envelopeOut, int numBins, float ratio) noexcept;
 
 private:
     std::vector<float> cepstrum;

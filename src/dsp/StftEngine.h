@@ -26,8 +26,8 @@ namespace mv
 class StftEngine
 {
 public:
-    static constexpr int kDefaultFftOrder = 10;   // 2^10 = 1024
-    static constexpr int kOverlapFactor   = 4;    // H = N/4 → 75 %
+    static constexpr int kDefaultFftOrder = 10; // 2^10 = 1024
+    static constexpr int kOverlapFactor = 4;    // H = N/4 → 75 %
 
     /** Se invoca con una trama en el dominio de la frecuencia para que el
         llamador la transforme in-place. Recibe N/2+1 bins complejos.
@@ -35,9 +35,7 @@ public:
         Todo el procesado real del motor (envolvente, phase vocoder,
         aliento) ocurre dentro de este callback. StftEngine no sabe nada
         de voz: sólo mueve datos entre dominios. */
-    using FrameProcessor = void (*) (juce::dsp::Complex<float>* bins,
-                                     int numBins,
-                                     void* userData);
+    using FrameProcessor = void (*) (juce::dsp::Complex<float>* bins, int numBins, void* userData);
 
     explicit StftEngine (int fftOrder = kDefaultFftOrder);
 
@@ -54,9 +52,9 @@ public:
                   FrameProcessor frameProcessor = nullptr,
                   void* userData = nullptr) noexcept;
 
-    int getFftSize()   const noexcept { return fftSize; }
-    int getHopSize()   const noexcept { return hopSize; }
-    int getNumBins()   const noexcept { return fftSize / 2 + 1; }
+    int getFftSize() const noexcept { return fftSize; }
+    int getHopSize() const noexcept { return hopSize; }
+    int getNumBins() const noexcept { return fftSize / 2 + 1; }
 
     /** Latencia algorítmica en muestras. El host la necesita para
         compensar, y el bypass A/B la necesita para no saltar (FR-27). */
@@ -67,9 +65,9 @@ private:
     int fftSize = 1 << kDefaultFftOrder;
     int hopSize = (1 << kDefaultFftOrder) / kOverlapFactor;
 
-    std::vector<float> window;        // Hann, normalizada para COLA
-    std::vector<float> inputBuffer;   // circular
-    std::vector<float> outputBuffer;  // acumulador de overlap-add
+    std::vector<float> window;       // Hann, normalizada para COLA
+    std::vector<float> inputBuffer;  // circular
+    std::vector<float> outputBuffer; // acumulador de overlap-add
     std::vector<juce::dsp::Complex<float>> frame;
 
     int writePos = 0;

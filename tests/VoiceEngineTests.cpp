@@ -19,7 +19,6 @@ using namespace mv;
 //   regresiones de verdad.
 // ---------------------------------------------------------------------
 
-
 namespace
 {
 constexpr double kSampleRate = 48000.0;
@@ -28,8 +27,9 @@ std::vector<float> makeSine (int numSamples, float freqHz, float amp = 0.3f)
 {
     std::vector<float> out (static_cast<size_t> (numSamples));
     for (size_t i = 0; i < out.size(); ++i)
-        out[i] = amp * std::sin (2.0f * 3.14159265f * freqHz
-                                 * static_cast<float> (i) / static_cast<float> (kSampleRate));
+        out[i] = amp
+                 * std::sin (2.0f * 3.14159265f * freqHz * static_cast<float> (i)
+                             / static_cast<float> (kSampleRate));
     return out;
 }
 } // namespace
@@ -55,7 +55,7 @@ TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engi
     const auto input = makeSine (24000, 220.0f);
     auto buffer = input;
 
-    EngineParameters params;   // por defecto = identidad
+    EngineParameters params; // por defecto = identidad
     REQUIRE (params.isIdentity());
 
     for (size_t pos = 0; pos < buffer.size(); pos += 512)
@@ -68,8 +68,8 @@ TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engi
     float maxDiff = 0.0f;
 
     for (size_t i = 0; i + static_cast<size_t> (latency) < input.size(); ++i)
-        maxDiff = std::max (maxDiff,
-                            std::abs (buffer[i + static_cast<size_t> (latency)] - input[i]));
+        maxDiff =
+            std::max (maxDiff, std::abs (buffer[i + static_cast<size_t> (latency)] - input[i]));
 
     INFO ("diferencia maxima: " << maxDiff);
     REQUIRE (maxDiff < 1.0e-3f);
@@ -89,10 +89,10 @@ TEST_CASE ("VoiceEngine no asigna memoria durante process", "[engine][rt-safety]
     auto buffer = makeSine (512, 220.0f);
 
     EngineParameters params;
-    params.pitchRatio   = 0.5f;    // parámetros no triviales a propósito:
-    params.formantRatio = 1.5f;    // el camino rápido de identidad no debe
-    params.breath       = 0.4f;    // ser el único que se audita.
-    params.jitter       = 0.2f;
+    params.pitchRatio = 0.5f;   // parámetros no triviales a propósito:
+    params.formantRatio = 1.5f; // el camino rápido de identidad no debe
+    params.breath = 0.4f;       // ser el único que se audita.
+    params.jitter = 0.2f;
 
     {
         mv::test::ScopedAllocationTrap trap;
@@ -111,8 +111,8 @@ TEST_CASE ("VoiceEngine sobrevive al silencio absoluto sin producir NaN", "[engi
 
     std::vector<float> buffer (4096, 0.0f);
     EngineParameters params;
-    params.pitchRatio   = 0.5f;
-    params.formantRatio = 2.0f;   // extremos: aquí es donde se divide por cero
+    params.pitchRatio = 0.5f;
+    params.formantRatio = 2.0f; // extremos: aquí es donde se divide por cero
 
     for (size_t pos = 0; pos < buffer.size(); pos += 512)
         engine.process (buffer.data() + pos, 512, params);

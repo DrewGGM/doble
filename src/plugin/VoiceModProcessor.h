@@ -31,7 +31,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Modulador de Voz"; }
-    bool acceptsMidi()  const override { return false; }
+    bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -60,13 +60,13 @@ private:
     // Punteros cacheados EN EL CONSTRUCTOR. Buscar un parámetro por cadena
     // dentro de processBlock sería una violación de tiempo real: recorre un
     // árbol y compara strings.
-    std::atomic<float>* pitchParam   = nullptr;
+    std::atomic<float>* pitchParam = nullptr;
     std::atomic<float>* formantParam = nullptr;
-    std::atomic<float>* breathParam  = nullptr;
-    std::atomic<float>* jitterParam  = nullptr;
-    std::atomic<float>* dryWetParam  = nullptr;
-    std::atomic<float>* gainParam    = nullptr;
-    std::atomic<float>* panicParam   = nullptr;
+    std::atomic<float>* breathParam = nullptr;
+    std::atomic<float>* jitterParam = nullptr;
+    std::atomic<float>* dryWetParam = nullptr;
+    std::atomic<float>* gainParam = nullptr;
+    std::atomic<float>* panicParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoiceModProcessor)
 };

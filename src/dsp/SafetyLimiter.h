@@ -51,12 +51,12 @@ public:
 
 private:
     double sampleRate = 44100.0;
-    float  gain = 1.0f;           // ganancia de reducción actual
-    float  releaseCoeff = 0.0f;
-    float  fadeGain = 0.0f;       // rampa de entrada, 0 → 1
-    float  fadeStep = 1.0f;
-    bool   failed = false;
-    int    failureCount = 0;
+    float gain = 1.0f; // ganancia de reducción actual
+    float releaseCoeff = 0.0f;
+    float fadeGain = 0.0f; // rampa de entrada, 0 → 1
+    float fadeStep = 1.0f;
+    bool failed = false;
+    int failureCount = 0;
 };
 
 } // namespace mv

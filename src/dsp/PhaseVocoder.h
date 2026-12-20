@@ -41,9 +41,7 @@ public:
     /** Desplaza el residuo por el factor dado. 1.0 = sin cambio.
         Mantiene el estado de fase entre llamadas: NO es una función pura,
         y por eso reset() importa al cambiar de dispositivo. */
-    void process (juce::dsp::Complex<float>* bins,
-                  int numBins,
-                  float pitchRatio) noexcept;
+    void process (juce::dsp::Complex<float>* bins, int numBins, float pitchRatio) noexcept;
 
     /** Activa el bloqueo de fase por picos. Déjalo en false la primera vez
         que lo implementes: escuchar la diferencia A/B es la mitad de lo
@@ -55,9 +53,9 @@ private:
     int hopSize = 256;
     bool phaseLocking = false;
 
-    std::vector<float> lastPhase;      // fase de la trama anterior
-    std::vector<float> sumPhase;       // fase acumulada de síntesis
-    std::vector<float> trueFrequency;  // frecuencia real estimada por bin
+    std::vector<float> lastPhase;     // fase de la trama anterior
+    std::vector<float> sumPhase;      // fase acumulada de síntesis
+    std::vector<float> trueFrequency; // frecuencia real estimada por bin
     std::vector<float> magnitudeOut;
 };
 

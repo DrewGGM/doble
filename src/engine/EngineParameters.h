@@ -42,13 +42,8 @@ struct EngineParameters
         en esto, y el motor puede usarlo para saltarse trabajo. */
     bool isIdentity() const noexcept
     {
-        return pitchRatio == 1.0f
-            && formantRatio == 1.0f
-            && breath == 0.0f
-            && jitter == 0.0f
-            && dryWet == 1.0f
-            && outputGain == 1.0f
-            && ! panic;
+        return pitchRatio == 1.0f && formantRatio == 1.0f && breath == 0.0f && jitter == 0.0f
+               && dryWet == 1.0f && outputGain == 1.0f && ! panic;
     }
 };
 

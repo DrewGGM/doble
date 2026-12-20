@@ -5,18 +5,18 @@ namespace mv
 {
 VoiceModProcessor::VoiceModProcessor()
     : juce::AudioProcessor (BusesProperties()
-                                .withInput  ("Entrada", juce::AudioChannelSet::mono(), true)
-                                .withOutput ("Salida",  juce::AudioChannelSet::mono(), true)),
+                                .withInput ("Entrada", juce::AudioChannelSet::mono(), true)
+                                .withOutput ("Salida", juce::AudioChannelSet::mono(), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
     // Cacheados una vez, aquí. Nunca dentro de processBlock.
-    pitchParam   = apvts.getRawParameterValue (ParamID::pitchShift);
+    pitchParam = apvts.getRawParameterValue (ParamID::pitchShift);
     formantParam = apvts.getRawParameterValue (ParamID::formantShift);
-    breathParam  = apvts.getRawParameterValue (ParamID::breath);
-    jitterParam  = apvts.getRawParameterValue (ParamID::jitter);
-    dryWetParam  = apvts.getRawParameterValue (ParamID::dryWet);
-    gainParam    = apvts.getRawParameterValue (ParamID::outputGain);
-    panicParam   = apvts.getRawParameterValue (ParamID::panic);
+    breathParam = apvts.getRawParameterValue (ParamID::breath);
+    jitterParam = apvts.getRawParameterValue (ParamID::jitter);
+    dryWetParam = apvts.getRawParameterValue (ParamID::dryWet);
+    gainParam = apvts.getRawParameterValue (ParamID::outputGain);
+    panicParam = apvts.getRawParameterValue (ParamID::panic);
 }
 
 void VoiceModProcessor::prepareToPlay (double sampleRate, int maxBlockSize)
@@ -29,31 +29,29 @@ void VoiceModProcessor::prepareToPlay (double sampleRate, int maxBlockSize)
 bool VoiceModProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     // Mono in → mono out. El estéreo real es un non-goal explícito del PRD.
-    const auto& in  = layouts.getMainInputChannelSet();
+    const auto& in = layouts.getMainInputChannelSet();
     const auto& out = layouts.getMainOutputChannelSet();
 
     if (in != out)
         return false;
 
-    return in == juce::AudioChannelSet::mono()
-        || in == juce::AudioChannelSet::stereo();
+    return in == juce::AudioChannelSet::mono() || in == juce::AudioChannelSet::stereo();
 }
 
 EngineParameters VoiceModProcessor::readParameters() const noexcept
 {
     EngineParameters p;
-    p.pitchRatio   = semitonesToRatio (pitchParam->load());
+    p.pitchRatio = semitonesToRatio (pitchParam->load());
     p.formantRatio = semitonesToRatio (formantParam->load());
-    p.breath       = breathParam->load() * 0.01f;
-    p.jitter       = jitterParam->load() * 0.01f;
-    p.dryWet       = dryWetParam->load() * 0.01f;
-    p.outputGain   = juce::Decibels::decibelsToGain (gainParam->load());
-    p.panic        = panicParam->load() > 0.5f;
+    p.breath = breathParam->load() * 0.01f;
+    p.jitter = jitterParam->load() * 0.01f;
+    p.dryWet = dryWetParam->load() * 0.01f;
+    p.outputGain = juce::Decibels::decibelsToGain (gainParam->load());
+    p.panic = panicParam->load() > 0.5f;
     return p;
 }
 
-void VoiceModProcessor::processBlock (juce::AudioBuffer<float>& buffer,
-                                      juce::MidiBuffer& midi)
+void VoiceModProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ignoreUnused (midi);
 
@@ -73,10 +71,7 @@ void VoiceModProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
 }
 
-juce::AudioProcessorEditor* VoiceModProcessor::createEditor()
-{
-    return new VoiceModEditor (*this);
-}
+juce::AudioProcessorEditor* VoiceModProcessor::createEditor() { return new VoiceModEditor (*this); }
 
 void VoiceModProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
@@ -93,7 +88,4 @@ void VoiceModProcessor::setStateInformation (const void* data, int sizeInBytes)
 
 } // namespace mv
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
-{
-    return new mv::VoiceModProcessor();
-}
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new mv::VoiceModProcessor(); }

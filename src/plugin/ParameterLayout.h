@@ -23,14 +23,14 @@ namespace mv
 */
 namespace ParamID
 {
-    inline constexpr const char* pitchShift   = "pitchShift";
-    inline constexpr const char* formantShift = "formantShift";
-    inline constexpr const char* breath       = "breath";
-    inline constexpr const char* jitter       = "jitter";
-    inline constexpr const char* dryWet       = "dryWet";
-    inline constexpr const char* outputGain   = "outputGain";
-    inline constexpr const char* panic        = "panic";
-}
+inline constexpr const char* pitchShift = "pitchShift";
+inline constexpr const char* formantShift = "formantShift";
+inline constexpr const char* breath = "breath";
+inline constexpr const char* jitter = "jitter";
+inline constexpr const char* dryWet = "dryWet";
+inline constexpr const char* outputGain = "outputGain";
+inline constexpr const char* panic = "panic";
+} // namespace ParamID
 
 /** Versión del esquema de parámetros. Súbela al añadir parámetros para
     poder migrar presets viejos si alguna vez hace falta. */

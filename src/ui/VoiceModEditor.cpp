@@ -5,34 +5,35 @@ namespace mv
 {
 namespace
 {
-    // Los dos acentos del proyecto: la fuente y el filtro.
-    const juce::Colour kSource { 0xffc9501c };
-    const juce::Colour kFilter { 0xff2a6a88 };
-    const juce::Colour kInk    { 0xff191627 };
-    const juce::Colour kGround { 0xfff6f4f9 };
-}
+// Los dos acentos del proyecto: la fuente y el filtro.
+const juce::Colour kSource { 0xffc9501c };
+const juce::Colour kFilter { 0xff2a6a88 };
+const juce::Colour kInk { 0xff191627 };
+const juce::Colour kGround { 0xfff6f4f9 };
+} // namespace
 
 VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
-    : juce::AudioProcessorEditor (&p), processor (p)
+    : juce::AudioProcessorEditor (&p),
+      processor (p)
 {
-    setUpSlider (pitch,   "Tono",            ParamID::pitchShift);
-    setUpSlider (formant, "Formantes",       ParamID::formantShift);
-    setUpSlider (breath,  "Aliento",         ParamID::breath);
-    setUpSlider (jitter,  "Micro-variacion", ParamID::jitter);
-    setUpSlider (dryWet,  "Mezcla",          ParamID::dryWet);
-    setUpSlider (gain,    "Volumen",         ParamID::outputGain);
+    setUpSlider (pitch, "Tono", ParamID::pitchShift);
+    setUpSlider (formant, "Formantes", ParamID::formantShift);
+    setUpSlider (breath, "Aliento", ParamID::breath);
+    setUpSlider (jitter, "Micro-variacion", ParamID::jitter);
+    setUpSlider (dryWet, "Mezcla", ParamID::dryWet);
+    setUpSlider (gain, "Volumen", ParamID::outputGain);
 
     // Codificación de color: naranja = fuente, azul = filtro.
-    pitch.slider  .setColour (juce::Slider::rotarySliderFillColourId, kSource);
-    breath.slider .setColour (juce::Slider::rotarySliderFillColourId, kSource);
-    jitter.slider .setColour (juce::Slider::rotarySliderFillColourId, kSource);
+    pitch.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
+    breath.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
+    jitter.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
     formant.slider.setColour (juce::Slider::rotarySliderFillColourId, kFilter);
 
     panicButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffa3282e));
     panicButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
     addAndMakeVisible (panicButton);
-    panicAttachment = std::make_unique<ButtonAttachment> (
-        processor.apvts, ParamID::panic, panicButton);
+    panicAttachment =
+        std::make_unique<ButtonAttachment> (processor.apvts, ParamID::panic, panicButton);
 
     failureLabel.setText ({}, juce::dontSendNotification);
     failureLabel.setColour (juce::Label::textColourId, juce::Colour (0xffa3282e));
@@ -42,9 +43,7 @@ VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     setSize (640, 320);
 }
 
-void VoiceModEditor::setUpSlider (LabelledSlider& s,
-                                  const juce::String& text,
-                                  const char* paramID)
+void VoiceModEditor::setUpSlider (LabelledSlider& s, const juce::String& text, const char* paramID)
 {
     s.label.setText (text, juce::dontSendNotification);
     s.label.setJustificationType (juce::Justification::centred);
@@ -68,8 +67,8 @@ void VoiceModEditor::paint (juce::Graphics& g)
 
     g.setColour (kInk.withAlpha (0.55f));
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("naranja = fuente (cuerdas vocales)   ·   azul = filtro (tracto vocal)",
-                16, 38, 520, 18, juce::Justification::left);
+    g.drawText ("naranja = fuente (cuerdas vocales)   ·   azul = filtro (tracto vocal)", 16, 38,
+                520, 18, juce::Justification::left);
 
     // TODO(M3 · T3.2): aquí va SpectrumView — espectro, envolvente
     //                  superpuesta y marcadores F1/F2/F3.
@@ -78,10 +77,10 @@ void VoiceModEditor::paint (juce::Graphics& g)
 void VoiceModEditor::resized()
 {
     auto area = getLocalBounds().reduced (16);
-    area.removeFromTop (48);                       // cabecera
+    area.removeFromTop (48); // cabecera
 
     auto bottom = area.removeFromBottom (32);
-    panicButton .setBounds (bottom.removeFromLeft (110));
+    panicButton.setBounds (bottom.removeFromLeft (110));
     failureLabel.setBounds (bottom.reduced (8, 0));
 
     area.removeFromBottom (12);
@@ -92,7 +91,7 @@ void VoiceModEditor::resized()
     for (auto* s : all)
     {
         auto column = area.removeFromLeft (columnWidth);
-        s->label .setBounds (column.removeFromTop (20));
+        s->label.setBounds (column.removeFromTop (20));
         s->slider.setBounds (column);
     }
 }

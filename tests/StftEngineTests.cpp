@@ -21,7 +21,6 @@ using namespace mv;
 //   regresiones de verdad.
 // ---------------------------------------------------------------------
 
-
 namespace
 {
 constexpr double kSampleRate = 48000.0;
@@ -108,7 +107,8 @@ TEST_CASE ("StftEngine reconstruye la senal con error < -60 dBFS", "[stft][m2][!
 //
 // ESTADO: ROJO.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("StftEngine da el mismo resultado con cualquier tamano de bloque", "[stft][m2][!mayfail]")
+TEST_CASE ("StftEngine da el mismo resultado con cualquier tamano de bloque",
+           "[stft][m2][!mayfail]")
 {
     const auto input = makePinkNoise (24000, 99u);
 
@@ -155,7 +155,7 @@ TEST_CASE ("StftEngine da el mismo resultado con cualquier tamano de bloque", "[
 TEST_CASE ("StftEngine no asigna memoria durante process", "[stft][rt-safety][m1]")
 {
     StftEngine stft;
-    stft.prepare (kSampleRate, 512);   // aquí SÍ se puede asignar
+    stft.prepare (kSampleRate, 512); // aquí SÍ se puede asignar
 
     std::vector<float> buffer (512, 0.1f);
 

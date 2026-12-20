@@ -19,7 +19,6 @@ using namespace mv;
 //   regresiones de verdad.
 // ---------------------------------------------------------------------
 
-
 namespace
 {
 constexpr double kSampleRate = 48000.0;

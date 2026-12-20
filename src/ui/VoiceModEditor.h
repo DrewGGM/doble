@@ -30,7 +30,7 @@ private:
 
     struct LabelledSlider
     {
-        juce::Label  label;
+        juce::Label label;
         juce::Slider slider;
         std::unique_ptr<SliderAttachment> attachment;
     };
