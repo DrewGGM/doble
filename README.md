@@ -50,11 +50,10 @@ Diseño completo: **[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md)**.
 
 ## Estado
 
-Hitos del Modo Identidad: **N0, M1, M2, N1, N2 y N3 cerrados** en lo que se puede verificar sin
-oído ni hardware; N4 con sus medidas en [`docs/dsp-notes.md`](docs/dsp-notes.md). M0 compila; el
-ruteo con cable virtual y la medida de latencia de ida y vuelta son manuales. Las casillas, con lo
-que queda **pendiente de verificación manual**, están en
-[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6.
+**Modo Identidad** (N0, M1, M2, N1 a N4) y **Modo Cuerpo** (M3, M4 y M5) cerrados en lo que se
+puede verificar sin oído ni hardware: cada casilla del blueprint §6 cita su test o su medida, y
+las medidas están en [`docs/dsp-notes.md`](docs/dsp-notes.md). M0 compila; el ruteo con cable
+virtual es manual. Aliento y micro-variación (M6) no están hechos: sus diales salen desactivados.
 
 **Pendiente de verificación manual**, porque depende del oído o de hardware que la CI no tiene:
 
@@ -62,17 +61,21 @@ que queda **pendiente de verificación manual**, están en
 - que las costuras entre chunks no se oigan;
 - reconocer al personaje en ≥ 4 de 5 voces, con tus modelos de personaje;
 - la latencia de ida y vuelta boca → cable virtual, en los dos modos;
-- una sesión real en Discord de al menos 5 minutos sin cortes.
+- una sesión real en Discord de al menos 5 minutos sin cortes;
+- ver tu voz en el espectro (los experimentos del cuaderno, M3);
+- cómo suenan el tono y las formantes, el A/B del bloqueo de fase, y si N = 2048 se queda por
+  defecto con tu voz grave (M4, M5).
 
 | Componente | Estado |
 |---|---|
-| Build y CI | MSVC; formato, clang-tidy, warnings como errores, ASan, tests, pluginval nivel 10, tests de Python |
-| `StftEngine`, `SafetyLimiter`, `VoiceEngine` | Modo Cuerpo por STFT (reconstrucción < −60 dBFS), limitador de −1 dBFS, rampa de 50 ms |
+| Build y CI | MSVC; formato, clang-tidy, warnings como errores, ASan, tests, `RtRules.cmake`, pluginval nivel 10, tests de Python |
+| `StftEngine`, `SafetyLimiter`, `VoiceEngine` | STFT con reconstrucción < −60 dBFS y N = 1024 o 2048, limitador de −1 dBFS, rampa de 50 ms |
+| `SpectralEnvelope`, `PitchDetector` | Envolvente cepstral (orden 60, ajustable), F1–F3, F0 por McLeod |
+| `PhaseVocoder`, `BodyMode` | Tono sobre el residuo con bloqueo de fase, formantes por su lado (tests 3 y 4) |
 | `IdentityStream`, `ChunkWorker` | Troceado con contexto, plazo por chunk, costuras con fundido, caída a seco |
 | `InferenceBridge`, `SharedMemoryChannel` | Memoria compartida con `doble-infer`, proceso hijo vigilado y reiniciado |
 | `doble-infer` (Python) | ContentVec + RMVPE + RVC v2 en ONNX sobre la RTX 5060; descarga y exportación |
-| UI | Modo, voz, tono previo, chunk, estado de la GPU, latencia, perdidos y VRAM |
-| `SpectralEnvelope`, `PitchDetector`, `PhaseVocoder`, `BreathGenerator` | Sólo interfaz · M3–M6, opcionales |
+| UI | Modo, voz, tono previo, chunk, medidores, espectro con envolvente, F1–F3 y F0, orden cepstral, bloqueo de fase y trama |
 
 ## Empezar
 
@@ -126,24 +129,23 @@ cd doble-infer && uv run pytest
 `mv_tests` es el núcleo, `mv_plugin_tests` el `AudioProcessor` entero sin host, y `pytest` el lado
 de Python con modelos ONNX sintéticos. Ninguno necesita tarjeta de sonido, GPU ni red. La sesión
 en vivo contra la GPU real es aparte: `mv_tests "[live]"` (ver `tests/IdentityLiveTests.cpp`).
+Otros dos tests ocultos repiten las medidas del cuaderno: `mv_tests "[medida]"` (envolvente y
+test 4) y `mv_tests "[perf]"` (coste de un bloque frente a su presupuesto).
 
 ## Cómo trabajar en esto
 
-El orden está en [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6. Camino crítico:
+El orden está en [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6, y cada hito dice qué quedó
+verificado y qué te toca oír:
 
 0. **N0** — `python tools/n0-spike/check_gpu.py`: que CUDA se use de verdad en la RTX 5060. Lo
    que falta es tuyo: **oír** la conversión y decidir si el retardo te deja conversar.
-1. **M0** — Que compile. Ruteo de Windows y **medir la latencia real** con passthrough puro.
+1. **M0** — Ruteo de Windows y **medir la latencia real** con passthrough puro.
    Ver [`docs/routing-windows.md`](docs/routing-windows.md).
-2. **M1** — Andamiaje verde: CI pasando, test de RT-safety funcionando.
-3. **M2** — Troceado, solape y limitador con TDD. **Sirve a los dos modos.**
-4. **N1** — El puente: proceso Python, memoria compartida, hilo trabajador.
-5. **N2** — Coser las costuras: crossfade, plazos, fallback a seco. *Decide si es usable.*
-6. **N3** — Biblioteca de voces y conmutador de modo. **Aquí se cumple el objetivo.**
-7. **N4** — Afinado de latencia y medidores.
-
-**Opcional, en paralelo:** M3-M5 completan el Modo Cuerpo. Ya no bloquean nada — pero
-`PitchDetector` de M3 también le sirve al Modo Identidad.
+2. **M1, M2** — Andamiaje, troceado, solape y limitador. **Sirven a los dos modos.**
+3. **N1 a N4** — El Modo Identidad: puente, costuras, voces y afinado.
+4. **M3 a M5** — El Modo Cuerpo: espectro en vivo, tono y formantes. Con el modo en *Cuerpo*,
+   haz los experimentos de [`docs/dsp-notes.md`](docs/dsp-notes.md) y anota lo que oyes.
+5. **M6** — Aliento y micro-variación, sin empezar.
 
 Cada hito termina en algo audible el mismo día.
 
@@ -168,7 +170,7 @@ silencio todos los presets y automatizaciones existentes.
 
 | Documento | Qué contiene |
 |---|---|
-| [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) | Arquitectura, baseline de ingeniería, estrategia de tests, plan de 8 hitos |
+| [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) | Arquitectura, baseline de ingeniería, estrategia de tests, plan por hitos con su estado |
 | [`docs/01-PRD.md`](docs/01-PRD.md) | 42 requisitos funcionales, casos borde, métricas, riesgos |
 | [`docs/02-ADRs.md`](docs/02-ADRs.md) | Las decisiones de arquitectura, con las alternativas rechazadas |
 | [`docs/dsp-notes.md`](docs/dsp-notes.md) | **El cuaderno de acústica.** Se escribe conforme avanzas |

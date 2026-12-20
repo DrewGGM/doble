@@ -51,8 +51,8 @@ public:
     /** F0 del último análisis en Hz, o 0 si no hay tono. Nunca NaN. */
     float getF0() const noexcept { return f0; }
 
-    /** Claridad del último análisis, 0.0 a 1.0. Útil para pintar en la UI
-        cuánto se fía el detector de lo que dice. */
+    /** Claridad del último análisis, 0.0 a 1.0: cuánto se parece la trama a
+        sí misma un periodo después. Por debajo de kClarityThreshold no hay F0. */
     float getClarity() const noexcept { return clarity; }
 
     int getFrameSize() const noexcept { return frameSize; }

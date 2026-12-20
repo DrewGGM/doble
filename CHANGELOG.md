@@ -31,6 +31,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - `BodyMode` reúne la STFT, la envolvente y el detector, y publica cada trama en `SpectrumFifo`
   (`juce::AbstractFifo`). `SpectrumView` dibuja el espectro en dB, la envolvente, F1–F3 y el F0
   detectado y el resultante, en los dos modos.
+- Fuera `BreathGenerator.h`, una interfaz de M6 sin implementación. Los diales de aliento y
+  micro-variación quedan desactivados hasta M6; sus parámetros siguen en el contrato.
 - La ventana crece para el laboratorio. Arreglado de paso: el subtítulo salía con «Â·», y la línea
   de medidores y las cajas de valor salían en blanco sobre blanco.
 

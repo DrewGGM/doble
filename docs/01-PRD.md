@@ -83,6 +83,9 @@ blueprint §6:
 - Reconocer al personaje en ≥ 4 de 5 voces, con modelos de personaje propios (N3).
 - La latencia de ida y vuelta boca → cable virtual, en los dos modos (M0, N4).
 - Una sesión real en Discord de al menos 5 minutos sin cortes (M1, N4).
+- Ver la propia voz en el espectro en vivo: vocales, susurro, la misma vocal a distintos tonos (M3).
+- Cómo suenan el tono y las formantes del Modo Cuerpo, el A/B del bloqueo de fase y si N = 2048 se
+  queda por defecto con una voz grave (M4, M5; el punto de decisión de ADR-003).
 
 **Non-Goals (a nivel de resultado).**
 - **Entrenar modelos de voz desde cero.** Se usan modelos ya entrenados o se entrenan con

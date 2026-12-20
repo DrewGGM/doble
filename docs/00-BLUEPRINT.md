@@ -64,39 +64,44 @@ sino **entre hilos**. Toda la arquitectura se organiza alrededor de esa línea (
 
 ```
 src/
-  dsp/                        ← núcleo funcional puro. Cero JUCE UI, cero asignaciones, testeable solo.
+  dsp/                        ← núcleo funcional puro. Sólo juce_dsp, cero asignaciones, testeable solo.
     StftEngine.h/.cpp           ventaneo Hann, buffers circulares, hop, overlap-add, COLA
-    SpectralEnvelope.h/.cpp     cepstrum: estimar envolvente y reescalarla en frecuencia
-    PhaseVocoder.h/.cpp         avance de fase, unwrapping, bloqueo por picos, shift del residuo
-    PitchDetector.h/.cpp        F0 por autocorrelación normalizada
-    BreathGenerator.h/.cpp      ruido conformado por la envolvente actual
+    SpectralEnvelope.h/.cpp     cepstrum: estimar envolvente, reescalarla y buscar F1-F3
+    PhaseVocoder.h/.cpp         avance de fase, desplazamiento de picos, bloqueo de fase
+    PitchDetector.h/.cpp        F0 por autocorrelación normalizada (McLeod)
     SafetyLimiter.h/.cpp        scrub de NaN/Inf + limitador de picos  ← criticidad ALTA
   engine/
     VoiceEngine.h/.cpp          orquesta la cadena, posee todos los buffers preasignados
-    EngineParameters.h          POD con los valores ya suavizados (snapshot por bloque)
+    BodyMode.h/.cpp             el Modo Cuerpo: fuente / filtro por trama
+    SpectrumFifo.h              tramas de análisis del audio a la UI (juce::AbstractFifo)
+    EngineParameters.h          POD con los valores del bloque (snapshot)
+  neural/                     ← Modo Identidad, lado C++
+    IdentityStream.h/.cpp       lado de tiempo real: anillo de entrada, ranuras, costuras
+    ChunkWorker.h/.cpp          arma cada ventana, la convierte y publica el resultado
+    SharedMemoryLayout.h        el contrato de la memoria compartida con doble-infer
+    SharedMemoryChannel.h/.cpp  el extremo C++ de esa memoria
+    InferenceBridge.h/.cpp      hilo trabajador, arranque y supervisión del proceso hijo
   plugin/
     VoiceModProcessor.h/.cpp    juce::AudioProcessor: APVTS, prepareToPlay, processBlock
-    ParameterLayout.h           definición única de parámetros  ← el "contrato de API"
+    ParameterLayout.h/.cpp      definición única de parámetros  ← el "contrato de API"
+    IdentityController.h/.cpp   hilo de mensajes: modo, voz, chunk, trama y latencia
   ui/
-    VoiceModEditor.h/.cpp
+    VoiceModEditor.h/.cpp       la ventana, los controles y el pánico
+    IdentityPanel.h/.cpp        voces, tono previo, chunk y medidores del Modo Identidad
     SpectrumView.h/.cpp         consume el AbstractFifo que llena el hilo de audio
-    ParameterPanel.h/.cpp
-  neural/                     ← Modo Identidad, lado C++
-    InferenceBridge.h/.cpp      hilo trabajador + ring buffer en memoria compartida
-    InferenceProcess.h/.cpp     arranca y supervisa el proceso hijo
-tests/
-  dsp/                          Catch2, sin dispositivo de audio
+tests/                          Catch2 sin dispositivo de audio, más RtRules.cmake (§4.1)
 
 doble-infer/                    ← Modo Identidad, lado Python (ADR-007)
-  main.py                       bucle: lee chunk, infiere, escribe resultado
-  model.py                      carga del modelo ONNX y extracción de F0
-  shm.py                        el otro extremo del ring buffer
+  doble_infer/servidor.py       bucle: lee la petición, convierte, responde
+  doble_infer/model.py          ContentVec + RMVPE + voz RVC en ONNX, caché de F0
+  doble_infer/shm.py            el otro extremo de la memoria compartida
+  doble_infer/export/           exportación de los modelos RVC a ONNX
 
 tools/n0-spike/
   check_gpu.py                  verifica que CUDAExecutionProvider carga de VERDAD
 ```
 
-**Regla de dependencia (se verifica en revisión):** `dsp/` **no incluye ningún header de JUCE
+**Regla de dependencia (la comprueba `RtRules.cmake`):** `dsp/` **no incluye ningún header de JUCE
 salvo `juce_dsp`**. No conoce `AudioProcessor`, ni `Component`, ni `String`. Esto es lo que lo hace
 testeable sin abrir una tarjeta de sonido, y lo que te permitiría portarlo a Rust o a un notebook
 de Python el día que quieras.
@@ -127,7 +132,7 @@ processBlock(buffer)
  │    f0        = PitchDetector::estimate(frame)                    // solo UI + jitter
  │    residual' = PhaseVocoder::shift(residual, fases, pitchRatio · jitterMod)
  │    env'      = SpectralEnvelope::warp(env, formantRatio)
- │    residual" = BreathGenerator::mix(residual', breath, env')
+ │    residual" = aliento(residual', breath, env')                   // M6, sin hacer
  │    spectrum' = (env' · residual") · e^{jφ'}
  │    out       = ifft(spectrum') · hann
  │    outputFifo.overlapAdd(out, H)

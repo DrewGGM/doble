@@ -6,18 +6,13 @@
 namespace mv
 {
 // ─────────────────────────────────────────────────────────────────────
-// El motor crece milestone a milestone:
-//   M1 → volumen con rampa + pánico + limitador
-//   M2 → stft (passthrough por el dominio frecuencial) + dry retrasado
-//   N2 → + IdentityStream (Modo Identidad) y fundido entre modos
-//   M3 → + SpectralEnvelope + PitchDetector (el laboratorio)
-//   M4 → + PhaseVocoder (tono)
-//   M5 → + warp de envolvente (formantes independientes) ← la tesis
-//   M6 → + BreathGenerator + jitter
+// La cadena por bloque: limpieza y rampa de la entrada, los dos modos en
+// paralelo (BodyMode con el seco alineado, IdentityStream), el fundido
+// entre ellos, el volumen y el limitador, siempre el último.
 //
-// El test 2 del blueprint ("neutro ⇒ passthrough") vigila este archivo
-// en cada paso: con params.isNeutral() la salida debe seguir siendo la
-// entrada, por muchas etapas que se hayan añadido.
+// El test 2 del blueprint ("neutro ⇒ passthrough") vigila este archivo:
+// con params.isNeutral() la salida debe seguir siendo la entrada, por
+// muchas etapas que se añadan.
 // ─────────────────────────────────────────────────────────────────────
 
 void VoiceEngine::prepare (double sampleRate, int maxBlockSize)
