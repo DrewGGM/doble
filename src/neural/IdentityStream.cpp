@@ -90,6 +90,7 @@ void IdentityStream::flush() noexcept
     // Un resultado que ya estaba en camino se calculó con el audio de antes:
     // ningún chunk cuya ventana acabe aquí o antes vuelve a sonar.
     flushedUpTo = position;
+    flushes.fetch_add (1, std::memory_order_release);
 }
 
 void IdentityStream::process (float* samples, int numSamples, bool forceDry) noexcept

@@ -88,6 +88,10 @@ public:
     /** Posición absoluta hasta la que hay entrada publicada. */
     int64_t getWrittenPosition() const noexcept { return written.load (std::memory_order_acquire); }
 
+    /** Cuántas veces se ha olvidado el audio (flush): el trabajador lo usa
+        para no reaprovechar cálculos de antes. */
+    uint32_t getFlushCount() const noexcept { return flushes.load (std::memory_order_acquire); }
+
     /** Copia la entrada [end - length, end). Lo anterior al arranque sale
         como silencio. false si el anillo ya la sobrescribió. */
     bool readInput (int64_t end, float* destination, int length) const noexcept;
@@ -129,8 +133,9 @@ private:
     bool currentIsWet = false;
     bool previousIsWet = false;
 
-    int64_t position = 0;           // muestras de entrada recibidas
-    int64_t flushedUpTo = 0;        // lo anterior a esta posición se olvidó
+    int64_t position = 0;    // muestras de entrada recibidas
+    int64_t flushedUpTo = 0; // lo anterior a esta posición se olvidó
+    std::atomic<uint32_t> flushes { 0 };
     int64_t nextChunk = 0;          // el próximo chunk que empezará a sonar
     int64_t samplesToNextChunk = 0; // cuenta atrás hasta su primera muestra
     int renderOffset = -1;          // muestra del chunk actual; -1 antes del primero

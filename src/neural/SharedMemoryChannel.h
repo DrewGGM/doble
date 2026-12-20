@@ -68,6 +68,13 @@ public:
 
     InferStatus readStatus() const;
 
+    /** Lo que tardó la inferencia de la última respuesta aceptada, medido
+        por doble-infer: sin la ida y vuelta ni la espera del evento. */
+    uint32_t getReportedInferenceMicros() const noexcept
+    {
+        return reportedInferenceMicros.load (std::memory_order_relaxed);
+    }
+
 private:
     uint8_t* at (size_t byteOffset) const noexcept { return base + byteOffset; }
     void writeRequest (uint64_t seq,
@@ -75,7 +82,7 @@ private:
                        int windowLength,
                        int64_t endPosition,
                        int outLength) noexcept;
-    bool readResponse (uint64_t seq, float* out, int outLength) const noexcept;
+    bool readResponse (uint64_t seq, float* out, int outLength) noexcept;
 
     std::string name;
     void* mapping = nullptr;
@@ -86,6 +93,7 @@ private:
     uint32_t maxWindow = 0;
     uint32_t maxResult = 0;
     uint64_t nextSeq = 1;
+    std::atomic<uint32_t> reportedInferenceMicros { 0 };
     uint32_t voiceSerial = 0;
     std::atomic<float> pitch { 0.0f };
 };

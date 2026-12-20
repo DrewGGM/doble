@@ -21,6 +21,15 @@ constexpr juce::uint32 kStartupGraceMs = 30000;
 constexpr juce::uint32 kMaxBackoffMs = 10000;
 constexpr juce::uint32 kRetryNotInstalledMs = 5000;
 constexpr int kStopTimeoutMs = 2000;
+// stopThread nunca debe vencer: JUCE mataría el hilo (TerminateThread) quizá
+// dentro de CreateProcess, con el cargador bloqueado. Cubre matar + lanzar.
+constexpr int kStopThreadTimeoutMs = 3 * kStopTimeoutMs;
+// Cortesía para que doble-infer atienda la orden de apagado antes de matarlo.
+constexpr int kCleanExitMs = 300;
+constexpr int kKillSliceMs = 50;
+// Un tick de supervisión que llega tan tarde es suspensión o depurador, no
+// silencio del proceso.
+constexpr juce::uint32 kStalledTickMs = 1000;
 // La espera creciente sólo vuelve a empezar tras este tiempo listo: un
 // proceso que carga, falla y sale no se relanza cada segundo.
 constexpr juce::uint32 kHealthyAfterMs = 30000;
@@ -53,6 +62,7 @@ bool InferenceBridge::start (double rate, int maxBlockSize)
 
     worker = std::make_unique<ChunkWorker> (stream, channel, rate, maxBlockSize);
     state = ProcessState::starting;
+    lastExitMessage.clear();
     lastHeartbeat = 0;
     nextLaunchMs = 0;
     launchAttempts = 0;
@@ -64,12 +74,15 @@ bool InferenceBridge::start (double rate, int maxBlockSize)
     return true;
 }
 
-void InferenceBridge::reprepareStream (const std::function<void()>& prepare)
+void InferenceBridge::reprepareStream (const std::function<void()>& prepare, int maxBlockSize)
 {
     const juce::ScopedLock sl (workerLock);
     prepare();
     if (worker != nullptr)
+    {
+        worker->setBlockSize (maxBlockSize);
         worker->restart();
+    }
 }
 
 void InferenceBridge::stop()
@@ -77,8 +90,9 @@ void InferenceBridge::stop()
     if (isThreadRunning())
     {
         channel.requestShutdown();
-        stopThread (kStopTimeoutMs);
+        stopThread (kStopThreadTimeoutMs);
     }
+    process.waitForProcessToFinish (kCleanExitMs);
     killProcess();
 
     channel.close();
@@ -136,6 +150,15 @@ void InferenceBridge::run()
 void InferenceBridge::superviseProcess()
 {
     const auto now = juce::Time::getMillisecondCounter();
+    if (threadShouldExit())
+        return;
+
+    // Tras una suspensión el reloj ha seguido corriendo sin que nadie
+    // latiera: no es un cuelgue, se vuelve a contar desde ahora.
+    if (now - lastSupervisionMs > kStalledTickMs)
+        lastHeartbeatChangeMs = now;
+    lastSupervisionMs = now;
+
     const auto status = channel.readStatus();
     const auto heartbeat = status.heartbeat;
 
@@ -146,7 +169,6 @@ void InferenceBridge::superviseProcess()
         if (state == ProcessState::starting)
         {
             state = ProcessState::running;
-            runningSinceMs = now;
             const juce::ScopedLock sl (workerLock);
             worker->restart();
         }
@@ -160,8 +182,15 @@ void InferenceBridge::superviseProcess()
         state == ProcessState::starting || status.state == shm::InferState::loading;
     const bool hung = silence > (loading ? kStartupGraceMs : kHangTimeoutMs);
 
-    if (state == ProcessState::running && status.state == shm::InferState::ready
-        && now - runningSinceMs > kHealthyAfterMs)
+    // El reloj de "sano" empieza al quedar listo, no al primer latido: una
+    // carga larga no cuenta como tiempo sano.
+    const bool ready = state == ProcessState::running && status.state == shm::InferState::ready;
+    if (ready && ! readySinceMs.has_value())
+        readySinceMs = now;
+    else if (! ready)
+        readySinceMs.reset();
+
+    if (readySinceMs.has_value() && now - *readySinceMs > kHealthyAfterMs)
     {
         launchAttempts = 0;
         lastExitMessage.clear();
@@ -174,11 +203,15 @@ void InferenceBridge::superviseProcess()
     // conserva: el relanzamiento borra la región.
     if (! status.message.empty())
         lastExitMessage = status.message;
-    killProcess();
     if (state == ProcessState::running || state == ProcessState::starting)
         state = ProcessState::restarting;
+    // Si el viejo no ha muerto (aún tiene la VRAM), no se lanza otro: se
+    // reintenta en el próximo tick.
+    if (! killProcess())
+        return;
 
-    if (now < nextLaunchMs)
+    // Con resta: el contador de milisegundos da la vuelta cada 49.7 días.
+    if (static_cast<int32_t> (now - nextLaunchMs) < 0)
         return;
 
     const auto launch = launchProcess();
@@ -200,13 +233,20 @@ void InferenceBridge::superviseProcess()
     }
 }
 
-void InferenceBridge::killProcess()
+bool InferenceBridge::killProcess()
 {
     // TerminateProcess vuelve antes de que el proceso muera: sin esperar, un
-    // latido tardío del viejo se confundiría con el arranque del nuevo.
+    // latido tardío del viejo se confundiría con el arranque del nuevo. Se
+    // espera a tramos para atender una orden de parar.
     if (process.isRunning())
         process.kill();
-    process.waitForProcessToFinish (kStopTimeoutMs);
+    for (int waited = 0; process.isRunning() && waited < kStopTimeoutMs; waited += kKillSliceMs)
+    {
+        if (isThreadRunning() && threadShouldExit())
+            break;
+        process.waitForProcessToFinish (kKillSliceMs);
+    }
+    return ! process.isRunning();
 }
 
 InferenceBridge::Launch InferenceBridge::launchProcess()
@@ -261,11 +301,12 @@ void InferenceBridge::publishSnapshot()
     Snapshot next;
     next.process = state;
     next.infer = channel.readStatus();
+    next.inferenceMicros = channel.getReportedInferenceMicros();
     next.lastExitMessage = lastExitMessage;
     next.voiceLoaded =
         requestedVoiceSerial != 0 && next.infer.loadedVoiceSerial == requestedVoiceSerial;
     if (worker != nullptr)
-        next.lastInferenceMicros = worker->getLastInferenceMicros();
+        next.lastRoundTripMicros = worker->getLastRoundTripMicros();
 
     const juce::ScopedLock sl (lock);
     snapshot = std::move (next);

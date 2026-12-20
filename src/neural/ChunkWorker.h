@@ -48,10 +48,13 @@ public:
     /** Vuelve a empezar desde la posición actual del stream. */
     void restart() noexcept;
 
+    /** El bloque del host puede cambiar sin cambiar la geometría. */
+    void setBlockSize (int maxBlockSize) noexcept { blockSlack = maxBlockSize; }
+
     // Medidores (FR-41), cualquier hilo.
-    int getLastInferenceMicros() const noexcept
+    int getLastRoundTripMicros() const noexcept
     {
-        return lastInferenceMicros.load (std::memory_order_relaxed);
+        return lastRoundTripMicros.load (std::memory_order_relaxed);
     }
     int64_t getChunksSkipped() const noexcept { return skipped.load (std::memory_order_relaxed); }
 
@@ -63,12 +66,13 @@ private:
     double sampleRate;
     int blockSlack; // muestras: un bloque del host
     bool positionKnown = false;
+    uint32_t seenFlushes = 0;
 
     std::vector<float> window;
     std::vector<float> result;
     int64_t nextChunk = 0;
 
-    std::atomic<int> lastInferenceMicros { 0 };
+    std::atomic<int> lastRoundTripMicros { 0 };
     std::atomic<int64_t> skipped { 0 };
 };
 

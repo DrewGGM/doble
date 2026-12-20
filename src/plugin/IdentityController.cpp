@@ -76,7 +76,7 @@ void IdentityController::prepare (double rate, int blockSize)
     // proceso y sus grafos CUDA siguen calientes: sólo se rehace el stream.
     if (bridgeStarted && rate == sampleRate.load() && layout == preparedLayout)
     {
-        bridge.reprepareStream ([&] { engine.prepare (rate, blockSize, layout); });
+        bridge.reprepareStream ([&] { engine.prepare (rate, blockSize, layout); }, blockSize);
     }
     else
     {
@@ -87,10 +87,10 @@ void IdentityController::prepare (double rate, int blockSize)
 
     sampleRate = rate;
     maxBlockSize = blockSize;
-    preparedChunkMs = chunkMs;
     preparedLayout = layout;
     updateLatency();
-    startBridgeIfNeeded();
+    // El proceso lo arranca el temporizador, en el hilo de mensajes: leer la
+    // voz guardada (un ValueTree) desde el hilo del host sería una carrera.
 }
 
 ChunkLayout IdentityController::getLayout() const
@@ -140,7 +140,9 @@ void IdentityController::timerCallback()
 
     bridge.setPitch (pitchParam->load());
 
-    if (selectedChunkMs() != preparedChunkMs)
+    // Se compara la geometría, no los ms: con bloques grandes, chunks
+    // distintos dan la misma y no hace falta reiniciar nada.
+    if (! (layoutFor (sampleRate.load(), selectedChunkMs(), maxBlockSize) == preparedLayout))
         applyChunkChange();
 
     updateLatency();
@@ -154,8 +156,7 @@ void IdentityController::applyChunkChange()
     // antes, para no alargar el silencio lo que tarda en cerrarse.
     bridge.stop();
     bridgeStarted = false;
-    preparedChunkMs = selectedChunkMs();
-    preparedLayout = layoutFor (sampleRate.load(), preparedChunkMs, maxBlockSize);
+    preparedLayout = layoutFor (sampleRate.load(), selectedChunkMs(), maxBlockSize);
 
     processor.suspendProcessing (true);
     engine.prepare (sampleRate.load(), maxBlockSize, preparedLayout);

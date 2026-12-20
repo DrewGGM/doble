@@ -76,7 +76,6 @@ private:
     mutable juce::CriticalSection lock;     // prepareToPlay del host ↔ temporizador
     std::atomic<double> sampleRate { 0.0 }; // la lee la UI
     int maxBlockSize = 0;
-    int preparedChunkMs = 0;
     ChunkLayout preparedLayout;
     bool bridgeStarted = false;
 };

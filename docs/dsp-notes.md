@@ -68,7 +68,7 @@ Las tres redes estaban limitadas por el lanzamiento de kernels desde la CPU, no 
 capturar cada una en un grafo CUDA con buffers fijos (IO binding) bajó ContentVec de 8.7 a 3.3 ms,
 RMVPE de 29.5 a 9.3 ms y la voz de ~20 a 5.2 ms. RMVPE sólo recalcula la cola nueva (32 tramas)
 con una caché de F0 por trama absoluta de 10 ms. Con otra carga ocupando el 98 % de la GPU, p99 de
-61.8 ms. fp16 ahorraría otros ~4 ms pero no se activó (ver las preguntas abiertas del blueprint, §8). VRAM: 1813 MiB en la sesión en vivo, con
+61.8 ms. fp16 ahorraría otros ~4 ms pero queda apagado hasta oír su efecto (blueprint, §8). VRAM: 1813 MiB en la sesión en vivo, con
 los grafos capturados en el hilo que sirve.
 
 **Sesión en vivo** (`mv_tests "[live]"`: el hilo de audio simulado a tiempo real, bloques de 256 a
@@ -80,10 +80,13 @@ los grafos capturados en el hilo que sirve.
 | 60 ms | 40 ms | 120 ms | 60 s | 999 | 4 (0.40 %) |
 | 80 ms | 30 ms | 130 ms | 60 s | 749 | 3 (0.40 %) |
 | 80 ms | 40 ms | **140 ms** | **300 s** | 3749 | **3 (0.08 %)** |
-| 80 ms | 40 ms | 140 ms | 60 s, grafos en el hilo que sirve | 749 | 0 |
+| 80 ms | 40 ms | 140 ms | 120 s, build final | 1499 | 0 |
 | 100 ms | 40 ms | 160 ms | 60 s | 599 | 3 (0.50 %) |
 
-Los 3–5 perdidos de cada sesión son los primeros chunks, antes de que el trabajador se enganche
+En la sesión con el build final, la inferencia que publica `doble-infer` fue de 21.0 ms y la
+ida y vuelta medida por el trabajador de 21.2 ms: la memoria compartida no añade coste visible.
+
+Los 0–5 perdidos de cada sesión son los primeros chunks, antes de que el trabajador se enganche
 al ritmo: en régimen no se pierde ninguno. Queda por defecto **chunk 80 + costura 20 + plazo
 40 = 140 ms** de latencia algorítmica, dentro del objetivo de 150 ms del PRD; a eso se suma la E/S
 del driver y del cable virtual, que sólo mide el bucle de `routing-windows.md`.

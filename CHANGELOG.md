@@ -14,7 +14,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   inferencia, conmutador Cuerpo / Identidad con fundido y aviso si la inferencia cae a CPU.
 - **N4:** grafos CUDA, IO binding y caché de F0: la inferencia baja de 75 a 21 ms de mediana. 140 ms
   de latencia algorítmica por defecto y 0.08 % de chunks perdidos en 300 s a tiempo real. La UI
-  muestra latencia, inferencia, perdidos y VRAM.
+  muestra latencia, perdidos, VRAM y el tiempo de inferencia que publica `doble-infer`, aparte del
+  de ida y vuelta.
 
 ### Añadido — 2026-12-20 · N0, M1 y M2
 - **N0:** `check_gpu.py` comprueba en el perfil de ONNX Runtime qué proveedor ejecutó cada nodo.

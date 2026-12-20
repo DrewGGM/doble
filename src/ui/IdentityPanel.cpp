@@ -151,7 +151,8 @@ void IdentityPanel::refreshStatus()
         // Si el proceso anterior murió contando por qué, que se vea.
         if (! snapshot.lastExitMessage.empty())
             text << " · " << juce::String (snapshot.lastExitMessage);
-        colour = kAlarm;
+        if (snapshot.process != InferenceBridge::ProcessState::starting)
+            colour = kAlarm;
     }
 
     statusLabel.setText (text, juce::dontSendNotification);
@@ -186,7 +187,8 @@ void IdentityPanel::refreshMeters()
          << juce::String (ms (layout.deadline), 0) << ")";
     if (const auto device = deviceLatencyMs(); device > 0.0)
         text << " + E/S ~" << juce::String (device, 1) << " ms";
-    text << "  ·  inferencia " << juce::String (snapshot.lastInferenceMicros / 1000.0, 1) << " ms"
+    text << "  ·  inferencia " << juce::String (snapshot.inferenceMicros / 1000.0, 1)
+         << " ms (ida y vuelta " << juce::String (snapshot.lastRoundTripMicros / 1000.0, 1) << ")"
          << "  ·  perdidos " << juce::String (recentLostPercent, 1) << " %"
          << "  ·  VRAM " << static_cast<int> (snapshot.infer.vramMiB) << " MiB";
     metersLabel.setText (text, juce::dontSendNotification);

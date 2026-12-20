@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace mv
 {
@@ -35,7 +36,8 @@ public:
     {
         ProcessState process = ProcessState::stopped;
         InferStatus infer;
-        int lastInferenceMicros = 0;
+        int lastRoundTripMicros = 0;  // petición → respuesta, medido aquí
+        uint32_t inferenceMicros = 0; // sólo la inferencia, medido por doble-infer
         bool voiceLoaded = false;
         std::string lastExitMessage; // lo último que publicó un proceso que murió
     };
@@ -55,7 +57,7 @@ public:
 
     /** Vuelve a preparar el stream con la misma geometría sin parar el
         proceso: el trabajador espera fuera mientras tanto. */
-    void reprepareStream (const std::function<void()>& prepare);
+    void reprepareStream (const std::function<void()>& prepare, int maxBlockSize);
     void stop();
 
     void setPitch (float semitones) noexcept;
@@ -77,7 +79,7 @@ private:
 
     void superviseProcess();
     Launch launchProcess();
-    void killProcess();
+    bool killProcess(); // true si el proceso ya no existe
     void applyPendingVoice();
     void publishSnapshot();
 
@@ -91,7 +93,8 @@ private:
     juce::uint32 lastHeartbeatChangeMs = 0;
     juce::uint32 nextLaunchMs = 0;
     int launchAttempts = 0;
-    juce::uint32 runningSinceMs = 0;
+    std::optional<juce::uint32> readySinceMs; // desde cuándo está listo sin interrupción
+    juce::uint32 lastSupervisionMs = 0;
     std::string lastExitMessage;
 
     mutable juce::CriticalSection lock; // UI ↔ trabajador, nunca el audio

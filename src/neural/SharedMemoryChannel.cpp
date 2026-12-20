@@ -50,6 +50,7 @@ SharedMemoryChannel::~SharedMemoryChannel() { close(); }
 bool SharedMemoryChannel::open (uint32_t hostRate, uint32_t windowCapacity, uint32_t resultCapacity)
 {
     close();
+    reportedInferenceMicros.store (0, std::memory_order_relaxed);
     name = uniqueName();
     maxWindow = windowCapacity;
     maxResult = resultCapacity;
@@ -147,7 +148,7 @@ void SharedMemoryChannel::writeRequest (uint64_t seq,
     seqAt (at (shm::offset::requestSeq)).store (seq, std::memory_order_release);
 }
 
-bool SharedMemoryChannel::readResponse (uint64_t seq, float* out, int outLength) const noexcept
+bool SharedMemoryChannel::readResponse (uint64_t seq, float* out, int outLength) noexcept
 {
     uint8_t* slot =
         at (shm::responseSlotOffset (static_cast<int> (seq % shm::kSlots), maxWindow, maxResult));
@@ -159,8 +160,13 @@ bool SharedMemoryChannel::readResponse (uint64_t seq, float* out, int outLength)
 
     std::memcpy (out, slot + shm::kSlotHeaderBytes,
                  static_cast<size_t> (outLength) * sizeof (float));
+    const auto inferMicros = readU32 (slot + shm::offset::slotInferMicros);
     std::atomic_thread_fence (std::memory_order_acquire);
-    return slotSeq.load (std::memory_order_relaxed) == seq;
+    if (slotSeq.load (std::memory_order_relaxed) != seq)
+        return false;
+
+    reportedInferenceMicros.store (inferMicros, std::memory_order_relaxed);
+    return true;
 }
 
 uint32_t SharedMemoryChannel::requestVoice (const std::string& utf8Path)
@@ -197,6 +203,7 @@ void SharedMemoryChannel::resetForNewProcess() noexcept
 
     nextSeq = 1;
     voiceSerial = 0;
+    reportedInferenceMicros.store (0, std::memory_order_relaxed);
 }
 
 void SharedMemoryChannel::requestShutdown() noexcept

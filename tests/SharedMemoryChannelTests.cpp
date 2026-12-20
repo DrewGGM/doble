@@ -18,6 +18,7 @@ namespace
 constexpr uint32_t kRate = 48000;
 constexpr uint32_t kWindow = 4096;
 constexpr uint32_t kResult = 1024;
+constexpr uint32_t kInferMicros = 21000; // lo que dice tardar el proceso falso
 
 std::wstring widen (const std::string& s) { return { s.begin(), s.end() }; }
 
@@ -95,6 +96,8 @@ private:
             write<float> (out + shm::kSlotHeaderBytes + i * sizeof (float), 2.0f * sample);
         }
         write<uint32_t> (out + shm::offset::slotLength, outLength);
+        write<uint32_t> (out + shm::offset::slotInferMicros,
+                         kInferMicros + static_cast<uint32_t> (seq));
         write<uint64_t> (out + shm::offset::slotSeq, seq);
         write<uint64_t> (shm::offset::responseSeq, seq);
         SetEvent (response);
@@ -130,6 +133,9 @@ TEST_CASE ("SharedMemoryChannel ida y vuelta con el otro proceso", "[shm][n1]")
         REQUIRE (channel.convert (window.data(), kWindow, 0, out.data(), kResult, 500));
         for (uint32_t i = 0; i < kResult; ++i)
             REQUIRE (out[i] == 2.0f * window[kWindow - kResult + i]);
+        // FR-41: el tiempo que publica el otro lado es el de esta respuesta.
+        REQUIRE (channel.getReportedInferenceMicros()
+                 == kInferMicros + static_cast<uint32_t> (round + 1));
     }
 }
 

@@ -514,7 +514,8 @@ uso real cazando dropouts.
 
 - [x] Barrido de chunk de 40 a 100 ms en vivo contra la GPU real (FR-38).
 - [x] Grafos CUDA + IO binding + caché de F0: inferencia de 75 a 21 ms de mediana (p99 26 ms).
-- [x] Medidores de latencia, inferencia, perdidos y VRAM en la UI (FR-41).
+- [x] Medidores de latencia, inferencia (la que mide `doble-infer` y la ida y vuelta, por separado),
+      perdidos y VRAM en la UI (FR-41).
 - [x] Sesión simulada de 300 s a tiempo real: 0.08 % de chunks perdidos (sólo el arranque).
 - [x] Cifra: **140 ms algorítmicos** por defecto (chunk 80 + costura 20 + plazo 40).
 - [ ] Latencia boca → cable y sesión real de uso — **pendiente de verificación manual**
@@ -559,9 +560,8 @@ funciona pero no sé por qué".
 | ¿Interfaz de audio o micro integrado? | Determina si ASIO es viable en M0 |
 | ¿Horas por semana disponibles? | Recalibra los 8–10 semanas del plan |
 | ¿Repo público o privado? | Afecta licencia (ADR-001) y nivel de documentación |
-| ¿Activar fp16 en RMVPE y ContentVec? Ahorra ~4 ms por chunk; ContentVec deriva un 1.5 % y su efecto en la voz no se ha oído; convertir RMVPE cuesta 2.9 s al cargar y una copia de 172 MB en disco | Margen de plazo en GPUs más lentas o cargadas (N4) |
-| ¿Hace falta SOLA en las costuras? Se decide al oírlas (ADR-009, alternativa 2) | Calidad de las costuras (N2) |
-| `slotInferMicros`: doble-infer publica su tiempo de inferencia por respuesta y C++ aún no lo lee; el medidor muestra el tiempo de ida y vuelta medido por el trabajador | Precisión del medidor de inferencia (FR-41) |
+| ¿Hace falta fp16? **Decidido: no por defecto.** Ahorraría ~4 ms por chunk, pero ContentVec deriva un 1.5 % y su efecto en la voz nadie lo ha oído. Queda como mejora futura (no está implementado como opción): convertir RMVPE cuesta 2.9 s al cargar y una copia de 172 MB en disco | Margen de plazo en GPUs más lentas o cargadas (N4) |
+| ¿Hace falta SOLA en las costuras? No se implementa hasta la escucha manual (ADR-009, alternativa 2) | Calidad de las costuras (N2) |
 
 **Riesgos que siguen abiertos:** la latencia de ruteo de Windows (se resuelve o mata el proyecto en
 M0) · la "phasiness" del phase vocoder (se evalúa en M4) · si N = 1024 basta para voz grave (se

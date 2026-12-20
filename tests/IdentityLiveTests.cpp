@@ -107,7 +107,8 @@ TEST_CASE ("Sesion en vivo con doble-infer y la GPU", "[.][live]")
               << contextMs << " ms · latencia " << stream.getLayout().latency() * 1000.0 / kRate
               << " ms\n"
               << "chunks " << played << " · perdidos " << lost << " (" << lostPercent << " %)"
-              << " · ultima inferencia " << snapshot.lastInferenceMicros / 1000.0 << " ms"
+              << " · ultima inferencia " << snapshot.inferenceMicros / 1000.0
+              << " ms (ida y vuelta " << snapshot.lastRoundTripMicros / 1000.0 << " ms)"
               << " · proveedor " << static_cast<int> (snapshot.infer.provider) << " · VRAM "
               << snapshot.infer.vramMiB << " MiB\n"
               << "doble-infer: " << snapshot.infer.message << "\n";

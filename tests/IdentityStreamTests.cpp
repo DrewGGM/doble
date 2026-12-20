@@ -34,11 +34,17 @@ struct FakeConverter final : Converter
     float gain = 1.0f;
     int failEvery = 0; // 0 = nunca; n = falla un chunk de cada n
     int calls = 0;
+    int64_t lastEnd = -1;
 
-    bool convert (
-        const float* window, int windowLength, int64_t, float* out, int outLength, int) override
+    bool convert (const float* window,
+                  int windowLength,
+                  int64_t endPosition,
+                  float* out,
+                  int outLength,
+                  int) override
     {
         ++calls;
+        lastEnd = endPosition;
         if (failEvery > 0 && calls % failEvery == 0)
             return false;
         for (int i = 0; i < outLength; ++i)
@@ -210,6 +216,35 @@ TEST_CASE ("readInput rechaza una ventana que el anillo ya piso", "[identity][n1
     REQUIRE (stream.readInput (now, window.data(), testLayout().windowLength()));
     REQUIRE_FALSE (
         stream.readInput (testLayout().windowLength(), window.data(), testLayout().windowLength()));
+}
+
+// Tras un pánico (flush) no vuelve a sonar nada calculado con el audio de
+// antes, y la siguiente petición va sin posición para que el otro lado
+// descarte su caché de F0.
+TEST_CASE ("Tras flush no suena lo de antes y la posicion se vuelve a mandar desconocida",
+           "[identity][n2]")
+{
+    IdentityStream stream;
+    stream.prepare (testLayout());
+    FakeConverter converter;
+    converter.gain = 0.5f; // húmedo = 0.125, seco = 0.25
+    ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+
+    // Hasta el final del chunk 1 con el trabajador al día: su resultado está
+    // publicado pero aún no ha sonado.
+    const size_t chunkEnd = 2 * static_cast<size_t> (testLayout().chunk);
+    run (stream, worker, std::vector<float> (chunkEnd, 0.25f));
+    REQUIRE (converter.lastEnd == static_cast<int64_t> (chunkEnd));
+
+    stream.flush();
+    const auto after = run (
+        stream, worker, std::vector<float> (static_cast<size_t> (testLayout().latency()), 0.25f),
+        [] (size_t) { return true; });
+    for (const float sample : after)
+        REQUIRE ((std::abs (sample) < 1.0e-6f || std::abs (sample - 0.25f) < 1.0e-6f));
+
+    run (stream, worker, std::vector<float> (static_cast<size_t> (testLayout().chunk), 0.25f));
+    REQUIRE (converter.lastEnd == 0);
 }
 
 TEST_CASE ("IdentityStream no asigna memoria en el hilo de audio", "[identity][rt-safety]")

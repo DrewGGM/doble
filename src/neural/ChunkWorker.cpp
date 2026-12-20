@@ -22,6 +22,8 @@ void ChunkWorker::restart() noexcept
 {
     nextChunk = stream.getWrittenPosition() / stream.getLayout().chunk;
     positionKnown = false;
+    seenFlushes = stream.getFlushCount();
+    lastRoundTripMicros.store (0, std::memory_order_relaxed);
 }
 
 bool ChunkWorker::step()
@@ -49,6 +51,12 @@ bool ChunkWorker::step()
     const auto started = std::chrono::steady_clock::now();
     // 0 = posición desconocida: tras un reinicio, la caché de F0 del otro
     // lado podría ser de la línea de tiempo anterior.
+    // Un pánico borró el audio, no las posiciones: tampoco vale la caché.
+    if (const auto flushes = stream.getFlushCount(); flushes != seenFlushes)
+    {
+        seenFlushes = flushes;
+        positionKnown = false;
+    }
     const int64_t sentEnd = positionKnown ? end : 0;
     positionKnown = true;
     const bool converted = converter.convert (window.data(), layout.windowLength(), sentEnd,
@@ -58,7 +66,7 @@ bool ChunkWorker::step()
     if (converted)
     {
         // Sólo las que llegan: un plazo vencido mediría el plazo, no la GPU.
-        lastInferenceMicros.store (static_cast<int> (elapsed.count()), std::memory_order_relaxed);
+        lastRoundTripMicros.store (static_cast<int> (elapsed.count()), std::memory_order_relaxed);
         stream.publishResult (chunkIndex, result.data());
     }
     return true;
