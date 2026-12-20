@@ -31,6 +31,10 @@ target_link_libraries(mv_tests PRIVATE
 
 catch_discover_tests(mv_tests)
 
+# Blueprint §4.1: locks, E/S, logging y excepciones en el hilo de audio.
+add_test(NAME rt_rules
+    COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/RtRules.cmake)
+
 # ── Plugin: el AudioProcessor entero, instanciado sin host ───────────────
 # Blueprint §5.1: integracion, contrato y smoke de VoiceModProcessor. Compila
 # las mismas fuentes que el plugin en vez de enlazar su libreria, para no

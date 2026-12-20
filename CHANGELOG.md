@@ -4,6 +4,25 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Arreglado — 2026-12-20 · pasada final del Modo Identidad
+- `doble-infer` no se lanzaba con Windows encendido entre 24,8 y 49,7 días: el primer intento
+  esperaba a un instante inicial de 0 comparado con signo.
+- Un NaN, un Inf o un estallido devueltos por el modelo silenciaban el bloque entero, también en
+  Modo Cuerpo; ahora ese chunk cae a seco. Lo no finito que entra del host se deja en cero.
+- Un preset podía elegir una voz fuera de `%APPDATA%/Doble/voces`; lo impiden el plugin y
+  `doble-infer`. La voz de un estado recuperado se aplica en el hilo de mensajes.
+- `doble-infer`: una carga colgada ya no deja el proceso cargando para siempre, una respuesta de
+  otra longitud cuenta como fallo, el tono previo se acota a ±24 st, la cuenta de fallos empieza
+  de cero con cada voz, un resultado no finito cuenta como fallo y los perfiles de dos sesiones
+  del mismo segundo no chocan. Fuera `DOBLE_VOCES` y `DOBLE_MODELOS`, que no documentaba nadie: el
+  plugin sólo mira `%APPDATA%/Doble`.
+- La región compartida no reutiliza un nombre que ya existe y el estado que publica `doble-infer`
+  se valida antes de usarlo.
+- Pruebas nuevas: la frontera exacta del margen del anillo de entrada, el flush frente a un
+  resultado en camino, el fundido entre modos con una señal que lo distingue, los subnormales en
+  `processBlock`, Esc, la rampa tras cambiar de dispositivo y `RtRules.cmake`, que comprueba en el
+  código del hilo de audio las reglas de §4.1 que la trampa de asignaciones no ve.
+
 ### Añadido — 2026-12-20 · N1 a N4, el Modo Identidad
 - **N1:** `doble-infer serve` atiende al plugin por memoria compartida con dos eventos con nombre.
   `InferenceBridge` lanza el proceso, lo vigila por latido, lo reinicia con espera creciente, y

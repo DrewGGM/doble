@@ -74,6 +74,16 @@ latencia y se rutea a Discord/OBS mediante un cable de audio virtual.
 Las dos métricas en negrita son las que deciden si el proyecto cumplió su objetivo. La última
 sólo aplica si se completa el Modo Cuerpo entero, que pasó a ser opcional.
 
+**Pendiente de verificación manual.** Lo que depende del oído o de hardware que la CI no tiene
+(micrófono, altavoces, cable virtual, Discord) no lo cubre ningún test; las casillas están en el
+blueprint §6:
+
+- Oír la conversión neuronal y decidir si el retardo deja conversar (puerta N0, parte b).
+- Que las costuras entre chunks no se oigan (N2).
+- Reconocer al personaje en ≥ 4 de 5 voces, con modelos de personaje propios (N3).
+- La latencia de ida y vuelta boca → cable virtual, en los dos modos (M0, N4).
+- Una sesión real en Discord de al menos 5 minutos sin cortes (M1, N4).
+
 **Non-Goals (a nivel de resultado).**
 - **Entrenar modelos de voz desde cero.** Se usan modelos ya entrenados o se entrenan con
   herramientas existentes fuera de este proyecto. Aquí se construye la integración en tiempo real,

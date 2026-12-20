@@ -215,34 +215,51 @@ En este dominio, el equivalente al checklist de seguridad no es OWASP. Son tres 
 
 ### 4.1 Reglas duras del hilo de audio
 
-Todo lo que sigue se verifica en cada revisión, y lo primero está automatizado desde M1.
+Todo lo que sigue se verifica en cada revisión. Una casilla marcada tiene además una prueba
+automática que la respalda, citada al lado. `RtRules.cmake` es una comprobación léxica (un test de
+CTest): busca nombres prohibidos en el código, sin comentarios, de `src/dsp/`, `src/engine/`,
+`IdentityStream` y el tramo de `processBlock` de `VoiceModProcessor.cpp`.
 
 - [x] Cero `new` / `delete` / `malloc` en `processBlock` — incluye `std::vector::push_back` y
       `resize`, `std::string`, y `std::function` con captura grande. *`new` (también el alineado):
-      test automático sobre `processBlock`, `VoiceEngine`, `StftEngine` e `IdentityStream`.
-      `malloc` directo: por revisión, nuestro código no lo llama.*
-- [x] Cero mutex, locks o variables de condición. *Excepción documentada en ADR-008: el `SpinLock`
-      nunca disputado del FFT de JUCE.*
-- [x] Cero E/S de archivo. Cero `DBG()` y cero logging.
-- [x] Cero excepciones; `noexcept` donde corresponda.
-- [x] Cero llamadas a la UI o al sistema operativo.
-- [x] Todo bucle acotado por constantes fijadas en `prepare`.
-- [x] `juce::ScopedNoDenormals` al entrar en `processBlock`.
-- [x] Todos los buffers reservados en `prepareToPlay(sampleRate, maxBlockSize)`.
-- [x] Parámetros vía `std::atomic<float>*` cacheados en el constructor.
+      la trampa de asignaciones sobre `processBlock` (también al soltar el pánico), `VoiceEngine`,
+      `StftEngine` e `IdentityStream`. `malloc`, `calloc` y `realloc`: `RtRules.cmake`.*
+- [x] Cero mutex, locks o variables de condición. *`RtRules.cmake`. Excepción documentada en
+      ADR-008: el `SpinLock` nunca disputado del FFT de JUCE.*
+- [x] Cero E/S de archivo. Cero `DBG()` y cero logging. *`RtRules.cmake`.*
+- [x] Cero excepciones; `noexcept` donde corresponda. *`RtRules.cmake` prohíbe `throw`; el test
+      "El camino de tiempo real es noexcept" lo comprueba al compilar.*
+- [x] Cero llamadas a la UI o al sistema operativo. *`RtRules.cmake`: ni `windows.h`, ni los
+      módulos de UI de JUCE, ni `juce::String`, `juce::File`, `juce::ValueTree`,
+      `MessageManager`, `getActiveEditor`, `repaint`, `triggerAsyncUpdate`, `sendChangeMessage`,
+      `Thread::sleep`, `sleep_for` o `Sleep`.*
+- [ ] Todo bucle acotado por constantes fijadas en `prepare`. *Sin prueba automática: lo vigila
+      la revisión (la del 2026-12-20 no encontró bucles sin cota).*
+- [x] `juce::ScopedNoDenormals` al entrar en `processBlock`. *Test "processBlock trabaja sin
+      numeros subnormales".*
+- [x] Todos los buffers reservados en `prepareToPlay(sampleRate, maxBlockSize)`. *La trampa de
+      asignaciones.*
+- [x] Parámetros vía `std::atomic<float>*` cacheados en el constructor. *`RtRules.cmake` prohíbe
+      `getRawParameterValue` y `getParameter` en el tramo de `processBlock`.*
 - [x] Comunicación audio → UI únicamente por `juce::AbstractFifo`. *Enmienda de ADR-004: los
-      indicadores escalares viajan por `std::atomic`.*
+      indicadores escalares viajan por `std::atomic`. `RtRules.cmake` prohíbe en el hilo de audio
+      las llamadas a la UI de la casilla anterior.*
 
 ### 4.2 Seguridad auditiva — no negociable
 
 Un bug de DSP no devuelve un 500: mete ruido a fondo de escala en tus audífonos. Esto es real y
 puede dañar el oído.
 
-- Limitador de picos con techo en −1 dBFS como **última** etapa, **no desactivable**.
+- Limitador de picos con techo en −1 dBFS como **última** etapa, **no desactivable**. *Tests de
+  `SafetyLimiter` y "VoiceEngine limita la salida despues del volumen" (+12 dB, los dos modos).*
 - Scrub de NaN/Inf: si `!std::isfinite(x)` en cualquier muestra, se silencia el bloque completo y
-  se enciende una bandera de fallo visible.
-- Botón y atajo de **pánico** que silencian al instante.
-- Rampa de entrada de 50 ms al arrancar el audio y tras cualquier cambio de dispositivo.
+  se enciende una bandera de fallo visible. *Tests de `SafetyLimiter`. Además, lo no finito que
+  entra del host se deja en cero y lo que devuelve `doble-infer` sin ser voz cae a seco.*
+- Botón y atajo de **pánico** que silencian al instante. *Tests "VoiceEngine silencia la salida
+  cuando se activa el panico" y "Esc activa y suelta el panico".*
+- Rampa de entrada de 50 ms al arrancar el audio y tras cualquier cambio de dispositivo. *Tests
+  "SafetyLimiter dura 50 ms de rampa a cualquier tasa" y "reset y prepareToPlay rearman la rampa
+  de entrada".*
 - En el README, en negrita: **prueba siempre a volumen bajo antes de ponerte los audífonos.**
 
 ### 4.3 Privacidad

@@ -56,6 +56,14 @@ ruteo con cable virtual y la medida de latencia de ida y vuelta son manuales. La
 que queda **pendiente de verificación manual**, están en
 [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6.
 
+**Pendiente de verificación manual**, porque depende del oído o de hardware que la CI no tiene:
+
+- oír la conversión y decidir si el retardo deja conversar;
+- que las costuras entre chunks no se oigan;
+- reconocer al personaje en ≥ 4 de 5 voces, con tus modelos de personaje;
+- la latencia de ida y vuelta boca → cable virtual, en los dos modos;
+- una sesión real en Discord de al menos 5 minutos sin cortes.
+
 | Componente | Estado |
 |---|---|
 | Build y CI | MSVC; formato, clang-tidy, warnings como errores, ASan, tests, pluginval nivel 10, tests de Python |
@@ -145,8 +153,10 @@ Cada hito termina en algo audible el mismo día.
 `resize` · `std::string` y `juce::String` · mutex y locks · E/S de archivo · `DBG()` y logging ·
 excepciones · llamadas a la UI. Todo se reserva en `prepareToPlay`.
 
-El test `mv::test::ScopedAllocationTrap` automatiza la primera parte. El resto se revisa a mano
-contra el checklist del blueprint §4.1.
+La trampa `mv::test::ScopedAllocationTrap` automatiza la primera parte, y `tests/RtRules.cmake`
+busca en el código del hilo de audio locks, E/S, logging, excepciones y llamadas a la UI. Lo
+que una comprobación por nombres no ve (un bucle sin cota, una llamada indirecta) se revisa a
+mano contra el checklist del blueprint §4.1.
 
 **`src/dsp/` no incluye ningún header de JUCE salvo `juce_dsp`.** Ni `AudioProcessor`, ni
 `Component`, ni `String`. Es lo que permite testear el núcleo sin abrir una tarjeta de sonido.
