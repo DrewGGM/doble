@@ -22,14 +22,17 @@ void BreathNoise::process (juce::dsp::Complex<float>* residual,
     amount = std::min (amount, 1.0f);
 
     // La energía de la voz y la de un ruido de magnitud 1, las dos bajo la
-    // envolvente: lo que de verdad va a sonar.
+    // envolvente: lo que de verdad va a sonar. El ruido no entra en DC ni en
+    // Nyquist: un signo al azar por trama en DC sería un retumbo de continua
+    // que ningún susurro tiene.
     double voiceEnergy = 0.0;
     double noiseEnergy = 0.0;
     for (int k = 0; k < numBins; ++k)
     {
         const double weight = static_cast<double> (envelope[k]) * envelope[k];
         voiceEnergy += static_cast<double> (std::norm (residual[k])) * weight;
-        noiseEnergy += weight;
+        if (k > 0 && k < numBins - 1)
+            noiseEnergy += weight;
     }
     if (voiceEnergy <= 0.0 || noiseEnergy <= 0.0)
         return;
@@ -39,16 +42,10 @@ void BreathNoise::process (juce::dsp::Complex<float>* residual,
     const float voiceGain = std::sqrt (1.0f - amount);
     constexpr float kTwoPi = juce::MathConstants<float>::twoPi;
 
+    residual[0] *= voiceGain;
+    residual[numBins - 1] *= voiceGain;
     for (int k = 1; k < numBins - 1; ++k)
         residual[k] = voiceGain * residual[k] + std::polar (noiseGain, kTwoPi * random.nextUnit());
-
-    // DC y Nyquist son reales en el espectro de una señal real: ahí el ruido
-    // sólo puede elegir el signo.
-    for (const int k : { 0, numBins - 1 })
-    {
-        const float sign = random.nextBipolar() < 0.0f ? -1.0f : 1.0f;
-        residual[k] = { voiceGain * residual[k].real() + sign * noiseGain, 0.0f };
-    }
 }
 
 } // namespace mv

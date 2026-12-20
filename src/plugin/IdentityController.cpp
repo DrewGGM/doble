@@ -154,8 +154,9 @@ void IdentityController::selectVoice (const juce::File& voice)
 
 void IdentityController::timerCallback()
 {
-    // Si prepareToPlay está parando el puente en el hilo del host, esta vuelta
-    // se salta: el hilo de mensajes no espera a que muera un proceso.
+    // Si prepareToPlay está parando el puente desde otro hilo, esta vuelta se
+    // salta en vez de esperarlo. Lo que pare la propia vuelta (un chunk
+    // nuevo) sí ocupa el hilo de mensajes lo que tarde en cerrarse.
     const juce::ScopedTryLock life (lifecycleLock);
     if (! life.isLocked() || sampleRate.load() <= 0.0)
         return;

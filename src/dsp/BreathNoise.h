@@ -18,7 +18,8 @@ namespace mv
     el extremo (100 %) la fuente es sólo ruido, que es lo que es un susurro:
     no hay F0, pero la vocal se sigue entendiendo.
 
-    El ruido tiene magnitud 1 y fase al azar en cada bin, y se escala para
+    El ruido tiene magnitud 1 y fase al azar en cada bin salvo DC y Nyquist,
+    que se quedan sin él, y se escala para
     llevar bajo la envolvente la misma energía que la voz de esa trama. La
     mezcla es de igual potencia, √(1 − a) · voz + √a · ruido, así que subir el
     aliento no cambia el volumen. Una trama en silencio no tiene energía, y

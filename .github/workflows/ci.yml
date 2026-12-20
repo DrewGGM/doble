@@ -130,8 +130,9 @@ jobs:
 
       - uses: ilammy/msvc-dev-cmd@v1
 
-      - name: LLVM
-        run: choco upgrade llvm -y --no-progress
+      # Versión fijada: la cifra de cobertura no debe cambiar con la imagen.
+      - name: LLVM 23.1.3
+        run: choco upgrade llvm --version=23.1.3 -y --no-progress
 
       - name: Configurar
         shell: bash

@@ -62,6 +62,11 @@ private:
 
     // Carga de processBlock frente a su presupuesto y xruns (FR-28).
     juce::Label loadLabel;
+    int64_t shownXruns = 0;
+    int xrunAlarmTicks = 0;
+
+    // Sin una ventana de tooltips, JUCE no enseña ninguno.
+    juce::SharedResourcePointer<juce::TooltipWindow> tooltips;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoiceModEditor)
 };

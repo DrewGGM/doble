@@ -221,11 +221,12 @@ TEST_CASE ("VoiceEngine con N = 2048 devuelve la entrada retrasada 2048 muestras
     CHECK (worst < 1.0e-3f);
 }
 
-// §4.5: lo que cuesta un bloque con el Modo Cuerpo entero en marcha (y el
+// §4.5: lo que cuesta un bloque con el Modo Cuerpo entero en marcha (tono,
+// formantes, aliento y micro-variación) y el
 // anillo del Modo Identidad, sin proceso de inferencia), frente a su
 // presupuesto (blockSize / sampleRate). Oculto: mide la máquina, no el
 // código, y en la CI (con AddressSanitizer en Debug) no diría nada útil.
-TEST_CASE ("Coste de processBlock con tono y formantes", "[.][perf]")
+TEST_CASE ("Coste de processBlock con el Modo Cuerpo entero", "[.][perf]")
 {
     constexpr int kBlock = 512;
     const double budgetMicros = 1.0e6 * kBlock / kSampleRate;
@@ -241,6 +242,8 @@ TEST_CASE ("Coste de processBlock con tono y formantes", "[.][perf]")
         EngineParameters params;
         params.pitchRatio = 0.8f;
         params.formantRatio = 1.2f;
+        params.breath = 0.5f;
+        params.jitter = 1.0f;
 
         auto voice =
             formantVoice (static_cast<size_t> (kSampleRate) * 10, 140.0f, { 700.0f, 1800.0f });

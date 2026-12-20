@@ -1,6 +1,7 @@
 # Blueprint §4.1, lo que la trampa de asignaciones no ve: locks, E/S,
 # logging, excepciones, cadenas de JUCE, llamadas a la UI o al sistema y
-# bucles sin condición en el código que corre en el hilo de audio. Es una comprobación léxica: busca los
+# bucles sin cota a la vista (sin condición, do ... while o goto) en el código
+# que corre en el hilo de audio. Es una comprobación léxica: busca los
 # nombres prohibidos en el código (sin comentarios) de los archivos que sólo
 # corren en tiempo real, y en el tramo de VoiceModProcessor.cpp que va de
 # readParameters a createEditor (readParameters, processBlock y process).
@@ -23,7 +24,7 @@ set(forbidden
     # Bucles sin cota a la vista: la espera activa es el bucle infinito
     # típico del hilo de audio. Los while con condición siguen siendo cosa de
     # la revisión (§4.1).
-    "goto" "while (true)" "while (1)")
+    "while (true)" "while (1)")
 
 file(GLOB realtime_files
     "${ROOT}/src/dsp/*.h" "${ROOT}/src/dsp/*.cpp"
@@ -48,6 +49,9 @@ function(check name text)
             string(APPEND found "\n  ${name}: ${token}")
         endif()
     endforeach()
+    if(code MATCHES "(^|[^A-Za-z0-9_])goto([^A-Za-z0-9_]|$)")
+        string(APPEND found "\n  ${name}: goto")
+    endif()
     # Fuera de la lista: su punto y coma partiría la lista de CMake.
     if(code MATCHES "for[ ]*\\([ ]*;[ ]*;[ ]*\\)")
         string(APPEND found "\n  ${name}: for sin condicion")

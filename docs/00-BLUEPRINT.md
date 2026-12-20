@@ -247,7 +247,8 @@ CTest): busca nombres prohibidos en el código, sin comentarios, de `src/dsp/`, 
 - [x] Cero llamadas a la UI o al sistema operativo. *`RtRules.cmake`: ni `windows.h`, ni los
       módulos de UI de JUCE, ni `juce::String`, `juce::File`, `juce::ValueTree`,
       `MessageManager`, `getActiveEditor`, `repaint`, `triggerAsyncUpdate`, `sendChangeMessage`,
-      `Thread::sleep`, `sleep_for` o `Sleep`.*
+      `Thread::sleep`, `sleep_for` o `Sleep`. Excepción documentada en ADR-012: `processBlock` lee
+      `steady_clock::now()` (QueryPerformanceCounter, sin bloqueo) para el medidor de carga.*
 - [ ] Todo bucle acotado por constantes fijadas en `prepare`. *`RtRules.cmake` prohíbe los bucles
       sin condición o sin salida a la vista (`for (;;)`, `while (true)`, `do … while`, `goto`).
       Que la condición de cada `for` y cada `while` dependa sólo de constantes de `prepare` o del
@@ -635,13 +636,17 @@ y xruns (FR-28). Diseño del carácter en ADR-011.
       salta entre tramas; el 90 % de su energía está por debajo de 4 Hz; un seno de 220 Hz se pasea
       dentro de ±2 % (más la precisión del detector) y en 0 se queda quieto.
 - [x] Test 6 con los dos encendidos: bloques de 64, 127, 512 y 1024 dan la misma salida (< 1e−5).
+- [x] Coste con el Modo Cuerpo entero (tono, formantes, aliento al 50 % y micro-variación al 100 %;
+      test oculto `[perf]`, máquina compartida con otros procesos): p99 de 886 a 1426 µs por bloque
+      de 512 a 48 kHz con N = 1024 y de 819 a 1381 µs con N = 2048, del 8 al 13 % del presupuesto.
 - [x] Los diales vuelven a estar activos, y un estado guardado antes de M6 carga con su aliento y su
       micro-variación y suena distinto que sin ellos (test); uno del layout 1 carga con lo nuevo por
       defecto.
 - [x] Presets JSON en `%APPDATA%/Doble/presets` y cinco de fábrica con su descripción acústica
       (FR-29, FR-30): selector, guardar y la descripción del elegido en la ventana. Tests: los de
       fábrica son cinco, del Modo Cuerpo y se describen; un preset pone sus valores y lo que no
-      trae en su valor por defecto; va a JSON y vuelve igual a otra instancia sin el pánico; uno
+      trae en su valor por defecto sin tocar el chunk, la trama, el tono previo ni el volumen; va
+      a JSON y vuelve igual a otra instancia sin el pánico; uno
       roto, de otra versión o con valores raros no rompe nada. Guardar con el diálogo de archivos
       se probó una vez a mano en la ventana (el JSON salió con los doce parámetros).
 - [x] Medidor de carga (FR-28): el bloque más caro de cada décima de segundo, en % del presupuesto

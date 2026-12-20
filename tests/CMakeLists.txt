@@ -42,6 +42,14 @@ catch_discover_tests(mv_tests)
 add_test(NAME rt_rules
     COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/RtRules.cmake)
 
+# Y que la regla de verdad encuentra lo que prohíbe: un árbol falso con un
+# bucle sin cota de cada forma.
+add_test(NAME rt_rules_rechaza
+    COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_CURRENT_SOURCE_DIR}/rt_rules_fixture
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/RtRules.cmake)
+set_tests_properties(rt_rules_rechaza PROPERTIES PASS_REGULAR_EXPRESSION
+    "while \\(true\\).*while \\(1\\).*goto.*for sin condicion.*do \\{")
+
 # ── Plugin: el AudioProcessor entero, instanciado sin host ───────────────
 # Blueprint §5.1: integracion, contrato y smoke de VoiceModProcessor. Compila
 # las mismas fuentes que el plugin en vez de enlazar su libreria, para no

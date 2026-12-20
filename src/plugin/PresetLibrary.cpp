@@ -12,13 +12,25 @@ const juce::Identifier kNameKey { "name" };
 const juce::Identifier kDescriptionKey { "description" };
 const juce::Identifier kParametersKey { "parameters" };
 
-/** Los parámetros que viajan en un preset: todos menos el pánico. */
+/** Lo que nunca viaja en un preset: el pánico; la configuración, que
+    reinicia el proceso de inferencia (chunk) o cambia la latencia declarada
+    al host (trama); el tono previo, que depende de tu voz y de cada modelo; y
+    el volumen, que un preset no debe subir de golpe (§4.2). */
+bool travelsInPresets (const juce::String& id)
+{
+    for (const auto* excluded : { ParamID::panic, ParamID::chunkMs, ParamID::fftSize,
+                                  ParamID::identityPitch, ParamID::outputGain })
+        if (id == excluded)
+            return false;
+    return true;
+}
+
 template <typename Visit>
 void forEachPresetParameter (juce::AudioProcessor& processor, Visit visit)
 {
     for (auto* parameter : processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter))
-            if (ranged->getParameterID() != ParamID::panic)
+            if (travelsInPresets (ranged->getParameterID()))
                 visit (*ranged);
 }
 

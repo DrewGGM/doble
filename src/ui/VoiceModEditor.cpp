@@ -16,6 +16,7 @@ const juce::Colour kAlarm { 0xffa3282e };
 const juce::Colour kWarning { 0xffb06f00 };
 
 constexpr int kIndicatorRefreshHz = 10;
+constexpr int kXrunAlarmTicks = 5 * kIndicatorRefreshHz; // 5 s en rojo
 
 // Geometría de la ventana, en píxeles.
 constexpr int kWidth = 760;
@@ -164,7 +165,14 @@ void VoiceModEditor::timerCallback()
                            + juce::String (juce::roundToInt (peak.micros))
                            + juce::String::fromUTF8 (" µs)  xruns ") + juce::String (xruns),
                        juce::dontSendNotification);
-    loadLabel.setColour (juce::Label::textColourId, xruns > 0                             ? kAlarm
+    // El rojo dura unos segundos tras cada xrun nuevo; el contador sigue a la
+    // vista, pero un bloque lento al arrancar no tapa el ámbar para siempre.
+    if (xruns > shownXruns)
+        xrunAlarmTicks = kXrunAlarmTicks;
+    shownXruns = xruns;
+    if (xrunAlarmTicks > 0)
+        --xrunAlarmTicks;
+    loadLabel.setColour (juce::Label::textColourId, xrunAlarmTicks > 0                    ? kAlarm
                                                     : peak.load > LoadMeter::kWarningLoad ? kWarning
                                                                                           : kInk);
 }

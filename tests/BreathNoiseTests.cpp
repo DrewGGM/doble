@@ -175,14 +175,21 @@ TEST_CASE ("BreathNoise conserva la energia que va a sonar", "[breath][m6][prope
     }
 }
 
-TEST_CASE ("BreathNoise deja reales DC y Nyquist y el silencio en silencio", "[breath][m6]")
+TEST_CASE ("BreathNoise no mete ruido en DC ni en Nyquist y deja el silencio en silencio",
+           "[breath][m6]")
 {
     const auto envelope = fallingEnvelope();
     auto breath = preparedBreath();
 
-    auto residual = combResidual();
+    const auto original = combResidual();
+    auto residual = original;
+    breath.process (residual.data(), envelope.data(), kNumBins, 1.0f);
+    CHECK (residual.front() == juce::dsp::Complex<float> {});
+    CHECK (residual.back() == juce::dsp::Complex<float> {});
+
+    residual = original;
     breath.process (residual.data(), envelope.data(), kNumBins, 0.5f);
-    CHECK (residual.front().imag() == 0.0f);
+    CHECK (residual.front() == original.front() * std::sqrt (0.5f));
     CHECK (residual.back().imag() == 0.0f);
     CHECK (std::all_of (residual.begin(), residual.end(), [] (auto bin)
                         { return std::isfinite (bin.real()) && std::isfinite (bin.imag()); }));

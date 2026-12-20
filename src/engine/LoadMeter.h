@@ -11,13 +11,18 @@ namespace mv
 
     El hilo de audio apunta cada bloque con record(); la UI se lleva el pico
     desde su última lectura, que vuelve a cero. Por encima del 70 % el bloque
-    se come el margen del SLO; por encima del 100 % el driver ya no llega a
-    tiempo y se oye un corte: eso es un xrun, y se cuenta.
+    se come el margen del SLO; por encima del 100 % tardó más de lo que dura,
+    y se cuenta como xrun (§4.5). Es lo más cerca de un xrun que ve el
+    plugin, no lo mismo: si el host trocea un bloque, un trozo pequeño que
+    cae en un salto de la STFT puede pasar de su presupuesto sin que el
+    driver se quede sin audio, y un corte del driver por otra causa no se ve
+    aquí.
 
     Todo son atómicos sueltos con orden relajado (enmienda de ADR-004): un
     medidor sólo necesita el último valor y no ordena nada más. Los picos se
     actualizan con load + store, no con un bucle de compare-exchange: si la UI
-    lee justo entre las dos, ese bloque cuenta en la lectura siguiente.
+    lee justo entre las dos, puede perderse ese bloque, y sólo cuando no es
+    mayor que el pico que la UI acaba de llevarse.
 */
 class LoadMeter
 {

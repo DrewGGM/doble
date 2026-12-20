@@ -13,7 +13,7 @@
       [cabecera 4096 B] [kSlots ranuras de petición] [kSlots ranuras de respuesta]
 
     Petición n → ranura n % kSlots. Quien escribe pone la marca de la ranura
-    marca n al final; quien lee comprueba la
+    a 0, copia los datos y escribe la marca n al final; quien lee comprueba la
     marca antes y después de copiar. Dos eventos con nombre ("-req", "-resp")
     despiertan al otro lado. Todos los campos son little-endian.
 

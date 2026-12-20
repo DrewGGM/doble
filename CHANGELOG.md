@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Arreglado — 2026-12-20 · revisión independiente de M6 y del puente
+- Un preset ya no toca el chunk, la trama, el tono previo ni el volumen: reiniciaba el proceso de
+  inferencia, cambiaba la latencia del host o subía el volumen de golpe.
+- El aliento no mete ruido en DC ni en Nyquist (era un retumbo de continua en el susurro).
+- Los tooltips no se veían: faltaba la `TooltipWindow`.
+- El medidor de carga se quedaba en rojo para siempre tras el primer xrun; ahora el rojo dura 5 s
+  tras cada uno nuevo y el contador sigue a la vista.
+- Volver a elegir el mismo preset lo vuelve a cargar, y guardar uno ya no deja la descripción del
+  anterior.
+- `RtRules.cmake` busca `goto` como palabra y tiene un test propio con un bucle sin cota de cada
+  forma; el test `[perf]` mide el Modo Cuerpo con el aliento y la micro-variación encendidos.
+
 ### Arreglado — 2026-12-20 · el puente del Modo Identidad
 - El anillo de entrada y las ranuras de salida eran una carrera de datos formal (un lado leía
   mientras el otro escribía y luego descartaba la copia): las muestras compartidas son atómicas.
@@ -11,13 +23,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   ahora estima el reloj de la entrada y no espera respuestas que ya no pueden sonar.
 - Un latido del intérprete viejo en los milisegundos en que aún muere pasaba por el arranque del
   nuevo; el latido lleva ahora la generación del lanzamiento (contrato de la memoria compartida v2).
-- `prepareToPlay` congelaba la ventana mientras paraba el proceso de inferencia: el ciclo de vida
-  del puente tiene su propio lock y el temporizador no lo espera.
+- Un `prepareToPlay` desde otro hilo congelaba la ventana mientras paraba el proceso de inferencia:
+  el ciclo de vida del puente tiene su propio lock y el temporizador no lo espera. Desde el hilo de
+  mensajes (el standalone) parar sigue ocupándolo lo que tarde el proceso en cerrarse (ADR-009).
 
 ### Añadido — 2026-12-20 · M6, presets y medidor de carga
 - Presets JSON en `%APPDATA%/Doble/presets` y cinco de fábrica (Gigante, Pequeño, Otro cuerpo,
-  Ardilla, Susurro), cada uno con lo que hace acústicamente a la vista. Un preset define el sonido
-  entero: lo que no trae va a su valor por defecto, y el pánico nunca viaja (ADR-012).
+  Ardilla, Susurro), cada uno con lo que hace acústicamente a la vista. Un preset define la voz
+  entera: lo que no trae va a su valor por defecto; el pánico, el chunk, la trama, el tono previo
+  y el volumen nunca viajan (ADR-012).
 - Medidor de carga al pie de la ventana: el bloque más caro de cada décima de segundo, en % del
   presupuesto y en µs, ámbar por encima del 70 %, y la cuenta de xruns (FR-28).
 

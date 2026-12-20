@@ -48,6 +48,7 @@ void PresetBar::refresh()
         }
 
     selector.clear (juce::dontSendNotification);
+    description.setText ({}, juce::dontSendNotification);
     selector.addSectionHeading (juce::String::fromUTF8 ("De fábrica"));
     for (size_t i = 0; i < entries.size(); ++i)
     {
@@ -65,7 +66,10 @@ void PresetBar::applySelected()
 
     const auto& preset = entries[static_cast<size_t> (index)];
     preset.applyTo (apvts);
-    description.setText (preset.description, juce::dontSendNotification);
+    description.setText (preset.name + ": " + preset.description, juce::dontSendNotification);
+    // Sin selección, volver a elegir el mismo preset tras tocar los diales
+    // lo vuelve a cargar: el selector sólo avisa cuando cambia.
+    selector.setSelectedId (0, juce::dontSendNotification);
 }
 
 void PresetBar::save()

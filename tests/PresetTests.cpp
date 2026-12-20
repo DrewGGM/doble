@@ -147,12 +147,18 @@ TEST_CASE ("Los cinco presets de fabrica dicen lo que hacen y son del Modo Cuerp
     }
 }
 
-TEST_CASE ("Un preset pone sus valores y lo que no trae en su valor por defecto",
+// Lo que no es de la voz se queda como estaba: el chunk y la trama
+// reiniciarían el proceso de inferencia o la latencia del host, y el volumen
+// no debe saltar (§4.2).
+TEST_CASE ("Un preset pone la voz entera y deja la configuracion y el volumen",
            "[plugin][presets][m6]")
 {
     ProcessorFixture f;
     f.set (ParamID::breath, 60.0f);
     f.set (ParamID::fftSize, 1.0f);
+    f.set (ParamID::chunkMs, 4.0f);
+    f.set (ParamID::identityPitch, 7.0f);
+    f.set (ParamID::outputGain, -18.0f);
 
     const auto& otherBody = Preset::factory()[2];
     REQUIRE (otherBody.values.size() == 2);
@@ -161,8 +167,11 @@ TEST_CASE ("Un preset pone sus valores y lo que no trae en su valor por defecto"
     CHECK_THAT (f.get (ParamID::formantShift), Catch::Matchers::WithinAbs (-3.0f, 1.0e-4f));
     CHECK (f.get (ParamID::mode) == 0.0f);
     CHECK (f.get (ParamID::breath) == 0.0f);
-    CHECK (f.get (ParamID::fftSize) == 0.0f);
     CHECK (f.get (ParamID::dryWet) == 100.0f);
+    CHECK (f.get (ParamID::fftSize) == 1.0f);
+    CHECK (f.get (ParamID::chunkMs) == 4.0f);
+    CHECK_THAT (f.get (ParamID::identityPitch), Catch::Matchers::WithinAbs (7.0f, 1.0e-4f));
+    CHECK_THAT (f.get (ParamID::outputGain), Catch::Matchers::WithinAbs (-18.0f, 1.0e-4f));
 }
 
 TEST_CASE ("Un preset va a JSON y vuelve igual a otra instancia", "[plugin][presets][m6]")
@@ -181,12 +190,14 @@ TEST_CASE ("Un preset va a JSON y vuelve igual a otra instancia", "[plugin][pres
     REQUIRE (loaded.has_value());
     CHECK (loaded->name == "Mi voz");
     CHECK (loaded->description == juce::String::fromUTF8 ("Más aire"));
-    CHECK (loaded->values.count (ParamID::panic) == 0);
+    for (const auto* id : { ParamID::panic, ParamID::chunkMs, ParamID::fftSize,
+                            ParamID::identityPitch, ParamID::outputGain })
+        CHECK (loaded->values.count (id) == 0);
 
     ProcessorFixture target;
     loaded->applyTo (target.processor->apvts);
     for (const auto* id : { ParamID::pitchShift, ParamID::breath, ParamID::jitter,
-                            ParamID::cepstralOrder, ParamID::mode, ParamID::outputGain })
+                            ParamID::cepstralOrder, ParamID::mode, ParamID::dryWet })
     {
         INFO (id);
         CHECK_THAT (target.get (id), Catch::Matchers::WithinAbs (source.get (id), 1.0e-4f));

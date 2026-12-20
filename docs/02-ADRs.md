@@ -538,9 +538,14 @@ modos a la vez cuesta la STFT del Modo Cuerpo también en Identidad (poco, frent
   generación antes de cada lanzamiento, doble-infer la lleva en los 32 bits altos de cada latido y
   no cuenta nada de lo que publique otra.
 - **Parar el puente no retiene el lock del estado.** `prepareToPlay` paraba el proceso (hasta
-  segundos) con el lock que el temporizador y la UI toman en cada vuelta, y congelaba la ventana.
-  Ahora el ciclo de vida del puente va con un lock propio, que el temporizador sólo intenta: si el
-  host lo está usando, esa vuelta se salta.
+  segundos) con el lock que el temporizador y la UI toman en cada vuelta: si el host prepara desde
+  otro hilo, la ventana se congelaba mientras tanto. Ahora el ciclo de vida del puente va con un
+  lock propio, que el temporizador sólo intenta, y la UI sólo toma el del estado. Lo que no
+  arregla: en el standalone y en los hosts que preparan desde el hilo de mensajes, parar el
+  proceso ocupa ese hilo lo que tarde en cerrarse (lo normal, los 300 ms de cortesía; como mucho,
+  unos 8 s si se cuelga), igual que un cambio de chunk. Quitarlo pide parar el proceso en segundo
+  plano y que el puente acepte un arranque mientras aún muere el anterior: un cambio del ciclo de
+  vida entero, no de este lock, y no compensa para algo que pasa al cambiar de dispositivo.
 
 ---
 
@@ -617,9 +622,9 @@ residuo); quedaban por decidir el ruido, su nivel y su ritmo.
 
 ### Decisión
 - **Aliento en el residuo, después del tono y antes de la envolvente desplazada**
-  (`BreathNoise`): cada bin recibe ruido de magnitud 1 y fase al azar; DC y Nyquist, sólo un
-  signo al azar, para seguir siendo reales. Sale conformado por la envolvente que va a sonar, así
-  que el aliento se mueve con las formantes.
+  (`BreathNoise`): cada bin recibe ruido de magnitud 1 y fase al azar, salvo DC y Nyquist: un
+  signo al azar por trama en DC sería un retumbo de continua que ningún susurro tiene. Sale
+  conformado por la envolvente que va a sonar, así que el aliento se mueve con las formantes.
 - **Mezcla de igual potencia**, √(1 − a) · voz + √a · ruido, con el ruido escalado para llevar
   bajo la envolvente la energía de la voz de esa trama: el volumen no cambia con el dial y una
   trama en silencio no tiene aliento. Al 100 % es un susurro.
@@ -663,18 +668,24 @@ carga de `processBlock` frente a su presupuesto y los xruns. El estado del host 
 todo; faltaba decidir qué es un preset y cómo se mide sin tocar el hilo de audio.
 
 ### Decisión
-- **Un preset define el sonido entero:** trae el valor de cada parámetro por su `parameterID`, y
-  al cargarlo lo que no trae va a su valor por defecto. Así un preset viejo sigue cargando cuando
-  aparecen parámetros nuevos (§3.6) y siempre suena igual, sea cual sea el estado de antes. Un ID
-  que ya no existe se ignora, un valor fuera de rango se acota y uno que no es número se descarta.
-- **El pánico nunca viaja** en un preset, ni al guardar ni al cargar.
+- **Un preset define la voz entera:** trae el valor de cada parámetro de la voz por su
+  `parameterID`, y al cargarlo lo que no trae va a su valor por defecto. Así un preset viejo sigue
+  cargando cuando aparecen parámetros nuevos (§3.6) y siempre suena igual, sea cual sea el estado
+  de antes. Un ID que ya no existe se ignora, un valor fuera de rango se acota y uno que no es
+  número se descarta.
+- **Lo que no es de la voz nunca viaja**, ni al guardar ni al cargar: el pánico; el chunk, que
+  reiniciaría el proceso de inferencia; la trama, que cambiaría la latencia declarada al host; el
+  tono previo, que depende de tu voz y de cada modelo; y el volumen, que un preset no debe subir
+  de golpe (§4.2).
 - **Formato** `{ "version": 1, "name", "description", "parameters": { id: valor } }`; un archivo
   de otra versión o que no es un objeto no carga. Se aplican desde el hilo de mensajes con gesto,
   como un usuario, y el host los ve.
 - **Los cinco de fábrica son del Modo Cuerpo** (lo dicen explícitamente: el modo por defecto es
   Identidad) y cada uno enseña una cosa: Gigante, Pequeño, Otro cuerpo (sólo el filtro), Ardilla
   (tono y formantes juntos, lo que se evita) y Susurro.
-- **Medidor:** `processBlock` mide su propio tiempo con `steady_clock` y lo apunta en `LoadMeter`,
+- **Medidor:** `processBlock` mide su propio tiempo con `steady_clock` (en MSVC,
+  QueryPerformanceCounter: una lectura de contador sin bloqueo, la única excepción a «cero llamadas
+  al sistema» de §4.1) y lo apunta en `LoadMeter`,
   que guarda con atómicos relajados el pico desde la última lectura de la UI (en fracción del
   presupuesto y en µs) y cuenta los bloques por encima del 100 %. La UI lo lee 10 veces por
   segundo: ve el peor bloque de cada décima, que es lo que avisa de un corte.

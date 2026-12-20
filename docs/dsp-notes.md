@@ -244,7 +244,8 @@ nivel (+0.09 dB) y el reparto entre graves y agudos (energía de 4–8 kHz frent
 dB contra −53.0 de la voz); un ruido plano tendría ahí decenas de dB más. Entre medias, el detector
 encuentra el F0 en el 100, 89, 70 y 17 % de las tramas con el 10, 30, 50 y 70 % de aliento: la voz
 se va volviendo susurro poco a poco. La micro-variación al 100 % pasea un seno de 220 Hz entre
-215.8 y 224.2 Hz (±1.9 %), y en 0 lo deja clavado.
+215.8 y 224.2 Hz (±1.9 %), y en 0 lo deja clavado. El aliento no toca DC ni Nyquist: un signo al
+azar por trama en DC era un retumbo de continua por debajo de 50 Hz que un susurro no tiene.
 
 ---
 
