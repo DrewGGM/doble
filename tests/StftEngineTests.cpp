@@ -1,5 +1,4 @@
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "dsp/StftEngine.h"
 #include "RtSafety.h"
@@ -11,20 +10,8 @@
 
 using namespace mv;
 
-// ---------------------------------------------------------------------
-// Sobre el tag [!mayfail]:
-//   Marca los tests que estan en ROJO POR DISENO — la implementacion aun
-//   no existe (TDD: el test se escribe primero). Catch2 los EJECUTA y
-//   REPORTA el fallo, pero no tumba la suite, para que la CI no este roja
-//   desde el primer commit.
-//   AL IMPLEMENTAR: quita el tag. A partir de ahi el test protege de
-//   regresiones de verdad.
-// ---------------------------------------------------------------------
-
 namespace
 {
-constexpr double kSampleRate = 48000.0;
-
 /** Ruido rosa sencillo (Voss-McCartney simplificado). Se usa en vez de
     ruido blanco porque tiene energía en todo el espectro con una pendiente
     parecida a la de la voz: si la reconstrucción falla en graves o en
@@ -66,6 +53,17 @@ float rmsErrorDb (const std::vector<float>& a, const std::vector<float>& b, int 
     const double rms = std::sqrt (sum / n);
     return rms > 0.0 ? static_cast<float> (20.0 * std::log10 (rms)) : -200.0f;
 }
+
+std::vector<float> runInBlocks (StftEngine& stft, std::vector<float> buffer, int blockSize)
+{
+    for (size_t pos = 0; pos < buffer.size(); pos += static_cast<size_t> (blockSize))
+    {
+        const int n = static_cast<int> (
+            std::min<size_t> (static_cast<size_t> (blockSize), buffer.size() - pos));
+        stft.process (buffer.data() + pos, n);
+    }
+    return buffer;
+}
 } // namespace
 
 // ═════════════════════════════════════════════════════════════════════
@@ -75,28 +73,42 @@ float rmsErrorDb (const std::vector<float>& a, const std::vector<float>& b, int 
 // ISTFT sin ningún procesado, y tiene que salir igual. Si esto falla, nada
 // más importa: cualquier artefacto que oigas después será imposible de
 // atribuir al algoritmo o a la infraestructura.
-//
-// ESTADO: ROJO. StftEngine::process es un stub. Empieza M2 por aquí.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("StftEngine reconstruye la senal con error < -60 dBFS", "[stft][m2][!mayfail]")
+TEST_CASE ("StftEngine reconstruye la senal con error < -60 dBFS", "[stft][m2]")
+{
+    // N = 1024 por defecto y N = 2048, el modo de calidad de ADR-003.
+    for (const int order : { StftEngine::kDefaultFftOrder, StftEngine::kDefaultFftOrder + 1 })
+    {
+        StftEngine stft (order);
+        stft.prepare();
+
+        const auto input = makePinkNoise (48000);
+        const auto output = runInBlocks (stft, input, 512);
+
+        // La salida llega retrasada exactamente getLatencySamples().
+        const float errorDb = rmsErrorDb (input, output, stft.getLatencySamples());
+
+        INFO ("N = " << stft.getFftSize() << " · error de reconstruccion: " << errorDb << " dBFS");
+        REQUIRE (errorDb < -60.0f);
+    }
+}
+
+TEST_CASE ("StftEngine retrasa un impulso exactamente N muestras", "[stft][m2]")
 {
     StftEngine stft;
-    stft.prepare (kSampleRate, 512);
+    stft.prepare();
 
-    const auto input = makePinkNoise (48000);
-    auto buffer = input;
+    std::vector<float> buffer (4096, 0.0f);
+    constexpr size_t kImpulseAt = 1500;
+    buffer[kImpulseAt] = 1.0f;
 
-    for (size_t pos = 0; pos < buffer.size(); pos += 512)
-    {
-        const int n = static_cast<int> (std::min<size_t> (512, buffer.size() - pos));
-        stft.process (buffer.data() + pos, n);
-    }
+    const auto output = runInBlocks (stft, buffer, 256);
+    const auto peak = std::max_element (output.begin(), output.end(), [] (float a, float b)
+                                        { return std::abs (a) < std::abs (b); });
 
-    // La salida llega retrasada exactamente getLatencySamples().
-    const float errorDb = rmsErrorDb (input, buffer, stft.getLatencySamples());
-
-    INFO ("error de reconstruccion: " << errorDb << " dBFS");
-    REQUIRE (errorDb < -60.0f);
+    REQUIRE (static_cast<size_t> (peak - output.begin())
+             == kImpulseAt + static_cast<size_t> (stft.getLatencySamples()));
+    REQUIRE (std::abs (*peak - 1.0f) < 1.0e-4f);
 }
 
 // ═════════════════════════════════════════════════════════════════════
@@ -104,32 +116,21 @@ TEST_CASE ("StftEngine reconstruye la senal con error < -60 dBFS", "[stft][m2][!
 //
 // Los hosts VST no entregan bloques regulares: dan 64, luego 512, luego
 // 127 porque hay automatización a mitad. El motor tiene que ser inmune.
-//
-// ESTADO: ROJO.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("StftEngine da el mismo resultado con cualquier tamano de bloque",
-           "[stft][m2][!mayfail]")
+TEST_CASE ("StftEngine da el mismo resultado con cualquier tamano de bloque", "[stft][m2]")
 {
     const auto input = makePinkNoise (24000, 99u);
 
     auto runWithBlockSize = [&input] (int blockSize)
     {
         StftEngine stft;
-        stft.prepare (kSampleRate, 1024);
-
-        auto buffer = input;
-        for (size_t pos = 0; pos < buffer.size(); pos += static_cast<size_t> (blockSize))
-        {
-            const int n = static_cast<int> (
-                std::min<size_t> (static_cast<size_t> (blockSize), buffer.size() - pos));
-            stft.process (buffer.data() + pos, n);
-        }
-        return buffer;
+        stft.prepare();
+        return runInBlocks (stft, input, blockSize);
     };
 
     const auto reference = runWithBlockSize (1024);
 
-    for (const int blockSize : { 64, 127, 512 })
+    for (const int blockSize : { 1, 64, 127, 512, 4096 })
     {
         const auto candidate = runWithBlockSize (blockSize);
         REQUIRE (candidate.size() == reference.size());
@@ -143,25 +144,65 @@ TEST_CASE ("StftEngine da el mismo resultado con cualquier tamano de bloque",
     }
 }
 
+// Propiedad (TG6): una secuencia aleatoria de tamaños, como la de un host
+// con automatización, tampoco cambia el resultado.
+TEST_CASE ("StftEngine es inmune a una secuencia aleatoria de bloques", "[stft][m2][property]")
+{
+    const auto input = makePinkNoise (24000, 7u);
+
+    StftEngine regular;
+    regular.prepare();
+    const auto reference = runInBlocks (regular, input, 512);
+
+    std::mt19937 rng { 2026u };
+    std::uniform_int_distribution<int> sizes { 1, 1500 };
+
+    StftEngine irregular;
+    irregular.prepare();
+    auto buffer = input;
+    for (size_t pos = 0; pos < buffer.size();)
+    {
+        const auto n = std::min (static_cast<size_t> (sizes (rng)), buffer.size() - pos);
+        irregular.process (buffer.data() + pos, static_cast<int> (n));
+        pos += n;
+    }
+
+    for (size_t i = 0; i < reference.size(); ++i)
+        REQUIRE (std::abs (buffer[i] - reference[i]) < 1.0e-5f);
+}
+
+TEST_CASE ("StftEngine vuelve a cero tras reset", "[stft][m2]")
+{
+    StftEngine stft;
+    stft.prepare();
+
+    auto noise = makePinkNoise (4096);
+    stft.process (noise.data(), static_cast<int> (noise.size()));
+    stft.reset();
+
+    std::vector<float> silence (2048, 0.0f);
+    stft.process (silence.data(), static_cast<int> (silence.size()));
+
+    for (const float s : silence)
+        REQUIRE (s == 0.0f);
+}
+
 // ═════════════════════════════════════════════════════════════════════
 // TEST 5 — Seguridad de tiempo real.
 //
-// process() no puede asignar memoria. Nunca. Este test lo hace imposible
-// de olvidar.
-//
-// ESTADO: pasa ya (el stub no asigna), pero tiene que SEGUIR pasando
-// cuando implementes M2. Ése es su valor.
+// process() no puede asignar memoria. Nunca. Con bloques que cruzan varias
+// tramas, para que el camino del FFT también quede auditado.
 // ═════════════════════════════════════════════════════════════════════
 TEST_CASE ("StftEngine no asigna memoria durante process", "[stft][rt-safety][m1]")
 {
     StftEngine stft;
-    stft.prepare (kSampleRate, 512); // aquí SÍ se puede asignar
+    stft.prepare(); // aquí SÍ se puede asignar
 
-    std::vector<float> buffer (512, 0.1f);
+    std::vector<float> buffer (2048, 0.1f);
 
     {
         mv::test::ScopedAllocationTrap trap;
-        stft.process (buffer.data(), 512);
+        stft.process (buffer.data(), static_cast<int> (buffer.size()));
         REQUIRE (trap.count() == 0);
     }
 }

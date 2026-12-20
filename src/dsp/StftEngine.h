@@ -18,10 +18,10 @@ namespace mv
       presupuesto de 35 ms. El solape del 75 % cumple la condición COLA,
       que es lo que hace posible la reconstrucción perfecta.
 
-    La clase acepta bloques de CUALQUIER tamaño (FR-4): acumula en un buffer
-    circular de entrada hasta completar un salto, procesa las tramas que
-    quepan, y devuelve por el buffer de salida. El test 6 verifica que
-    bloques de 64, 127, 512 y 1024 dan resultados idénticos.
+    La clase acepta bloques de CUALQUIER tamaño (FR-4): acumula la entrada
+    hasta completar un salto, procesa la trama y entrega la salida del salto
+    anterior. Todo el estado avanza muestra a muestra, así que el resultado
+    no depende de cómo trocee el host los bloques (test 6).
 */
 class StftEngine
 {
@@ -40,7 +40,7 @@ public:
     explicit StftEngine (int fftOrder = kDefaultFftOrder);
 
     /** Reserva TODO. Después de esto, process() no puede asignar memoria. */
-    void prepare (double sampleRate, int maxBlockSize);
+    void prepare();
 
     void reset() noexcept;
 
@@ -57,21 +57,28 @@ public:
     int getNumBins() const noexcept { return fftSize / 2 + 1; }
 
     /** Latencia algorítmica en muestras. El host la necesita para
-        compensar, y el bypass A/B la necesita para no saltar (FR-27). */
+        compensar, y el bypass A/B la necesita para no saltar (FR-27).
+
+        Es N y no N/2: una muestra sólo es definitiva cuando ya sumaron
+        todas las tramas que la cubren, y la última empieza justo en ella,
+        así que hay que esperar a que esa trama se llene entera. */
     int getLatencySamples() const noexcept { return fftSize; }
 
 private:
+    void processFrame (FrameProcessor frameProcessor, void* userData) noexcept;
+
     juce::dsp::FFT fft;
     int fftSize = 1 << kDefaultFftOrder;
     int hopSize = (1 << kDefaultFftOrder) / kOverlapFactor;
 
-    std::vector<float> window;       // Hann, normalizada para COLA
-    std::vector<float> inputBuffer;  // circular
-    std::vector<float> outputBuffer; // acumulador de overlap-add
-    std::vector<juce::dsp::Complex<float>> frame;
+    std::vector<float> window;       // Hann periódica, igual en análisis y síntesis
+    std::vector<float> inputBuffer;  // las últimas N muestras de entrada
+    std::vector<float> outputBuffer; // acumulador de overlap-add, N muestras
+    std::vector<float> readyBuffer;  // salto ya definitivo que se entrega ahora
+    std::vector<float> fftBuffer;    // 2N floats, lo que exige juce::dsp::FFT
+    float synthesisGain = 1.0f;      // 1 / Σ w², la normalización COLA
 
-    int writePos = 0;
-    int samplesUntilNextHop = 0;
+    int hopPosition = 0; // muestras recibidas del salto en curso
 };
 
 } // namespace mv
