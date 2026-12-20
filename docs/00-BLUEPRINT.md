@@ -192,6 +192,7 @@ En ausencia de una API de red, los dos contratos reales son:
 | [ADR-005](02-ADRs.md#adr-005-app-standalone--cable-virtual-como-ruta-de-entrega) | Standalone + cable virtual (VoiceMeeter) |
 | [ADR-006](02-ADRs.md) | **Dos modos: Cuerpo (DSP) e Identidad (neuronal)** |
 | [ADR-007](02-ADRs.md) | **Inferencia en proceso Python aparte, no dentro del plugin** |
+| [ADR-008](02-ADRs.md) | Baseline de calidad aplicable con MSVC y JUCE |
 
 ### 3.8 Lo que deliberadamente NO se construye todavía
 

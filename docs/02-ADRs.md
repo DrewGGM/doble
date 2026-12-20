@@ -9,6 +9,7 @@
 | ADR-005 | App standalone + cable virtual como ruta de entrega | Aceptada | 2026-09-03 |
 | ADR-006 | Dos modos: Cuerpo (DSP) e Identidad (neuronal) | Aceptada | 2026-09-04 |
 | ADR-007 | Inferencia en un proceso Python aparte, no dentro del plugin | Aceptada | 2026-09-04 |
+| ADR-008 | Baseline de calidad aplicable con MSVC y JUCE | Aceptada | 2026-12-20 |
 
 ---
 
@@ -412,3 +413,39 @@ trabajador del lado C++ es el único que toca la memoria compartida.
 2. **TorchScript / PyTorch C++ (LibTorch).** Mismo problema de Blackwell, y binarios enormes.
 3. **Servidor HTTP local en vez de memoria compartida.** Rechazada: serializar audio a HTTP añade
    milisegundos y jitter por nada, cuando ambos procesos están en la misma máquina.
+
+---
+
+## ADR-008: Baseline de calidad aplicable con MSVC y JUCE
+
+### Contexto
+El blueprint (§4.4) pide warnings como errores, clang-format, clang-tidy y sanitizers en Debug.
+Tres choques con la realidad del toolchain obligan a concretarlo:
+
+1. Los módulos de JUCE son librerías `INTERFACE`: sus `.cpp` se compilan *dentro* de nuestros
+   targets. `/WX` a nivel de target convierte en error cualquier warning del propio JUCE.
+2. MSVC tiene AddressSanitizer pero no UndefinedBehaviorSanitizer.
+3. Dos versiones de clang-format formatean distinto, y la imagen de CI cambia de versión sin aviso.
+
+### Decisión
+- `/W4 /WX` **por archivo** sobre nuestras fuentes (`mv_strict_warnings` en `CMakeLists.txt`), con
+  las cabeceras incluidas entre `<>` tratadas como externas. JUCE conserva sus flags recomendados.
+- Job de CI con `-DMV_ASAN=ON` en Debug. El comportamiento indefinido lo vigilan `/W4` y
+  clang-tidy; no hay UBSan.
+- clang-format 19.1.1 y clang-tidy 19.1.0 fijados desde PyPI en la CI. clang-tidy se ejecuta sólo
+  sobre `src/`: las señales de los tests son literales a propósito.
+- La suite del plugin compila las mismas fuentes que el plugin en un ejecutable propio, en vez de
+  enlazar la librería que genera `juce_add_plugin`.
+
+### Consecuencias
+**Positivas:** cualquier warning nuevo en nuestro código rompe la CI, sin depender de JUCE; el
+formato es reproducible; el `processBlock` real se audita con la trampa de asignaciones.
+
+**Negativas:** sin UBSan, un desbordamiento con signo o un desplazamiento inválido no se detecta en
+ejecución. La suite del plugin compila JUCE una vez más, unos minutos de CI.
+
+### Alternativas consideradas
+1. **clang-cl con ASan + UBSan.** Rechazada por ahora: duplica la matriz de compiladores para un
+   proyecto que sólo se compila con MSVC.
+2. **Separar nuestras fuentes en un target sin módulos de JUCE.** Rechazada: JUCE no ofrece una
+   forma soportada de compilar los módulos una vez y enlazarlos como librería normal.

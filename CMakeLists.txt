@@ -16,6 +16,34 @@ option(MV_BUILD_TESTS  "Compilar la suite de tests"            ON)
 # explicito para MinGW). Apagar esto permite compilar y testear el nucleo
 # en toolchains donde el plugin no se puede construir.
 option(MV_BUILD_PLUGIN "Compilar el plugin VST3 y la app standalone" ON)
+# Blueprint §4.4: AddressSanitizer en la build de Debug. MSVC no tiene
+# UBSan; ver ADR-008.
+option(MV_ASAN "Compilar con AddressSanitizer" OFF)
+
+if(MV_ASAN)
+    if(NOT MSVC)
+        message(FATAL_ERROR "MV_ASAN solo esta preparado para MSVC")
+    endif()
+    # /RTC1 (comprobaciones de Debug en tiempo de ejecucion) es incompatible
+    # con /fsanitize=address.
+    string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    add_compile_options(/fsanitize=address)
+endif()
+
+# Warnings como errores solo en NUESTRAS fuentes (blueprint §4.4). Los
+# modulos de JUCE se compilan dentro de los mismos targets, porque juce_dsp
+# y compania son librerias INTERFACE que anaden sus .cpp al consumidor; con
+# /WX a nivel de target, un warning del propio JUCE romperia la build. Las
+# cabeceras incluidas con <> se tratan como externas y no avisan.
+function(mv_strict_warnings)
+    if(MSVC)
+        set(flags /W4 /WX /external:anglebrackets /external:W0)
+    else()
+        set(flags -Wall -Wextra)
+    endif()
+    set_source_files_properties(${ARGN} PROPERTIES COMPILE_OPTIONS "${flags}")
+endfunction()
 
 # ─────────────────────────────────────────────────────────────
 # JUCE (submodulo en libs/JUCE)
@@ -36,10 +64,13 @@ add_subdirectory(libs/JUCE)
 # permite testearlo sin abrir una tarjeta de sonido — y lo que lo haria
 # portable a otro framework.
 # ─────────────────────────────────────────────────────────────
-add_library(mv_core STATIC
+set(MV_CORE_SOURCES
     src/dsp/StftEngine.cpp
     src/dsp/SafetyLimiter.cpp
     src/engine/VoiceEngine.cpp)
+
+add_library(mv_core STATIC ${MV_CORE_SOURCES})
+mv_strict_warnings(${MV_CORE_SOURCES})
 
 target_include_directories(mv_core PUBLIC src)
 
@@ -52,17 +83,17 @@ target_compile_definitions(mv_core PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0)
 
-# NOTA sobre warnings-as-errors (blueprint §4.4):
-# los modulos de JUCE se compilan DENTRO de este target (juce_dsp es una
-# libreria INTERFACE que anade sus fuentes al consumidor). Activar /WX aqui
-# haria fallar la build por warnings del propio JUCE, no de nuestro codigo.
-# Se usan los flags recomendados por JUCE, que ya son estrictos.
-# TODO: para recuperar /WX habria que separar nuestras fuentes en un target
-#       propio que no compile los modulos de JUCE.
-
 # ─────────────────────────────────────────────────────────────
 # El plugin — standalone + VST3 desde un unico AudioProcessor
 # ─────────────────────────────────────────────────────────────
+# Fuentes del AudioProcessor y su editor. Las compila el plugin y tambien la
+# suite de tests del plugin (tests/CMakeLists.txt), que lo instancia sin
+# host para auditar processBlock y el guardado de estado.
+set(MV_PLUGIN_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/VoiceModProcessor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/ParameterLayout.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/VoiceModEditor.cpp)
+
 if(MV_BUILD_PLUGIN)
     juce_add_plugin(ModuladorVoz
         COMPANY_NAME            "DrewGGM"
@@ -80,16 +111,13 @@ if(MV_BUILD_PLUGIN)
         # El standalone necesita microfono: sin esto no hay entrada de audio.
         MICROPHONE_PERMISSION_ENABLED TRUE)
 
-    target_sources(ModuladorVoz PRIVATE
-        src/plugin/VoiceModProcessor.cpp
-        src/plugin/ParameterLayout.cpp
-        src/ui/VoiceModEditor.cpp)
+    target_sources(ModuladorVoz PRIVATE ${MV_PLUGIN_SOURCES})
+    mv_strict_warnings(${MV_PLUGIN_SOURCES})
 
     target_compile_definitions(ModuladorVoz PUBLIC
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
-        JUCE_VST3_CAN_REPLACE_VST2=0
-        JUCE_DISPLAY_SPLASH_SCREEN=0)
+        JUCE_VST3_CAN_REPLACE_VST2=0)
 
     target_link_libraries(ModuladorVoz
         PRIVATE
