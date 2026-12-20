@@ -2,13 +2,17 @@
 
 #include "EngineParameters.h"
 #include "dsp/SafetyLimiter.h"
+#include "dsp/StftEngine.h"
 
 #include <juce_dsp/juce_dsp.h>
+
+#include <atomic>
+#include <vector>
 
 namespace mv
 {
 /**
-    Orquesta la cadena completa y posee todos los buffers.
+    Orquesta la cadena del Modo Cuerpo y posee todos sus buffers.
 
     Éste es el contrato entre el núcleo DSP y JUCE (blueprint §3.6). Tres
     métodos, ni uno más. Nada de JUCE entra por aquí salvo juce_dsp, y por
@@ -32,6 +36,10 @@ public:
         mover un slider produce "zipper noise", escalones audibles. */
     static constexpr double kSmoothingSeconds = 0.02;
 
+    /** A partir de aquí la entrada se considera saturada: el aviso de clip
+        se refiere al micrófono, no a la salida (caso borde del PRD). */
+    static constexpr float kInputClipLevel = 0.999f;
+
     /** Reserva TODO. Después de esto, process() no asigna memoria jamás. */
     void prepare (double sampleRate, int maxBlockSize);
 
@@ -45,16 +53,32 @@ public:
         de trama (ADR-004). */
     void process (float* samples, int numSamples, EngineParameters params) noexcept;
 
-    int getLatencySamples() const noexcept { return 0; }
+    int getLatencySamples() const noexcept { return stft.getLatencySamples(); }
 
     /** Bandera de fallo del limitador. La UI la lee para avisar (FR-20). */
     bool hasFailed() const noexcept { return limiter.hasFailed(); }
+    int getFailureCount() const noexcept { return limiter.getFailureCount(); }
     void clearFailure() noexcept { limiter.clearFailure(); }
 
+    /** true si la entrada llegó a saturar desde el último clearInputClip(). */
+    bool hasInputClipped() const noexcept { return inputClipped.load (std::memory_order_relaxed); }
+    void clearInputClip() noexcept { inputClipped.store (false, std::memory_order_relaxed); }
+
 private:
+    void processChunk (float* samples, int numSamples, const EngineParameters& params) noexcept;
+    void delayDry (const float* samples, int numSamples) noexcept;
+    void detectInputClip (const float* samples, int numSamples) noexcept;
+
+    StftEngine stft;
     SafetyLimiter limiter;
     juce::SmoothedValue<float> outputGain;
+    juce::SmoothedValue<float> dryWet;
 
+    std::vector<float> dryDelay;   // línea de retardo circular del camino seco
+    std::vector<float> dryScratch; // el seco ya retrasado del bloque en curso
+    size_t dryPosition = 0;
+
+    std::atomic<bool> inputClipped { false };
     bool wasPanicking = false;
 };
 

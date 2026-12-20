@@ -30,7 +30,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Modulador de Voz"; }
+    const juce::String getName() const override { return "Doble"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -47,8 +47,9 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    /** Sólo para la UI. */
-    const VoiceEngine& getEngine() const noexcept { return engine; }
+    /** Sólo para la UI, que únicamente lee y borra sus indicadores
+        atómicos (fallo, clip). Nunca llama a process(). */
+    VoiceEngine& getEngine() noexcept { return engine; }
 
 private:
     /** Lee los atómicos y devuelve el snapshot del bloque (ADR-004).

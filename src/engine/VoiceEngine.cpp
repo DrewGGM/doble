@@ -1,17 +1,18 @@
 #include "VoiceEngine.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace mv
 {
 // ─────────────────────────────────────────────────────────────────────
 // El motor crece milestone a milestone:
-//   M1 → passthrough + volumen con rampa + pánico + limitador
-//   M2 → stft (passthrough seguro por el dominio frecuencial)
+//   M1 → volumen con rampa + pánico + limitador
+//   M2 → stft (passthrough por el dominio frecuencial) + dry retrasado
 //   M3 → + SpectralEnvelope + PitchDetector (el laboratorio)
 //   M4 → + PhaseVocoder (tono)
 //   M5 → + warp de envolvente (formantes independientes) ← la tesis
-//   M6 → + BreathGenerator + jitter + retardo del dry
+//   M6 → + BreathGenerator + jitter
 //
 // El test 2 del blueprint ("identidad ⇒ passthrough") vigila este archivo
 // en cada paso: con params.isIdentity() la salida debe seguir siendo la
@@ -20,20 +21,46 @@ namespace mv
 
 void VoiceEngine::prepare (double sampleRate, int maxBlockSize)
 {
-    juce::ignoreUnused (maxBlockSize);
+    stft.prepare();
     limiter.prepare (sampleRate);
     outputGain.reset (sampleRate, kSmoothingSeconds);
+    dryWet.reset (sampleRate, kSmoothingSeconds);
+
+    // El camino seco se retrasa exactamente la latencia del STFT, para que
+    // la mezcla y el bypass A/B no salten en el tiempo (FR-27).
+    dryDelay.assign (static_cast<size_t> (stft.getLatencySamples()), 0.0f);
+    dryScratch.assign (static_cast<size_t> (std::max (1, maxBlockSize)), 0.0f);
     reset();
 }
 
 void VoiceEngine::reset() noexcept
 {
+    stft.reset();
     limiter.reset();
     outputGain.setCurrentAndTargetValue (1.0f);
+    dryWet.setCurrentAndTargetValue (1.0f);
+    std::fill (dryDelay.begin(), dryDelay.end(), 0.0f);
+    dryPosition = 0;
     wasPanicking = false;
 }
 
 void VoiceEngine::process (float* samples, int numSamples, EngineParameters params) noexcept
+{
+    // El host promete no pasar de maxBlockSize, pero un bloque mayor se
+    // trocea en vez de desbordar el buffer del camino seco.
+    const int maxChunk = static_cast<int> (dryScratch.size());
+    while (numSamples > maxChunk)
+    {
+        processChunk (samples, maxChunk, params);
+        samples += maxChunk;
+        numSamples -= maxChunk;
+    }
+    processChunk (samples, numSamples, params);
+}
+
+void VoiceEngine::processChunk (float* samples,
+                                int numSamples,
+                                const EngineParameters& params) noexcept
 {
     if (params.panic)
     {
@@ -50,11 +77,45 @@ void VoiceEngine::process (float* samples, int numSamples, EngineParameters para
         wasPanicking = false;
     }
 
+    detectInputClip (samples, numSamples);
+    delayDry (samples, numSamples);
+    stft.process (samples, numSamples);
+
+    dryWet.setTargetValue (params.dryWet);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float wet = dryWet.getNextValue();
+        samples[i] = wet * samples[i] + (1.0f - wet) * dryScratch[static_cast<size_t> (i)];
+    }
+
     outputGain.setTargetValue (params.outputGain);
     outputGain.applyGain (samples, numSamples);
 
     // El limitador es SIEMPRE la última etapa y no es opcional (§4.2).
     limiter.process (samples, numSamples);
+}
+
+void VoiceEngine::delayDry (const float* samples, int numSamples) noexcept
+{
+    const auto length = dryDelay.size();
+    for (size_t i = 0; i < static_cast<size_t> (numSamples); ++i)
+    {
+        dryScratch[i] = dryDelay[dryPosition];
+        dryDelay[dryPosition] = samples[i];
+        dryPosition = (dryPosition + 1) % length;
+    }
+}
+
+void VoiceEngine::detectInputClip (const float* samples, int numSamples) noexcept
+{
+    for (int i = 0; i < numSamples; ++i)
+    {
+        if (std::abs (samples[i]) >= kInputClipLevel)
+        {
+            inputClipped.store (true, std::memory_order_relaxed);
+            return;
+        }
+    }
 }
 
 } // namespace mv

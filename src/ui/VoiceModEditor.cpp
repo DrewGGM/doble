@@ -1,6 +1,8 @@
 #include "VoiceModEditor.h"
 #include "plugin/VoiceModProcessor.h"
 
+#include <array>
+
 namespace mv
 {
 namespace
@@ -10,6 +12,29 @@ const juce::Colour kSource { 0xffc9501c };
 const juce::Colour kFilter { 0xff2a6a88 };
 const juce::Colour kInk { 0xff191627 };
 const juce::Colour kGround { 0xfff6f4f9 };
+const juce::Colour kAlarm { 0xffa3282e };
+
+constexpr int kIndicatorRefreshHz = 10;
+
+// Geometría de la ventana, en píxeles.
+constexpr int kWidth = 640;
+constexpr int kHeight = 320;
+constexpr int kMargin = 16;
+constexpr int kHeaderHeight = 48;
+constexpr int kTitleHeight = 26;
+constexpr int kTitleTop = 12;
+constexpr int kSubtitleTop = 38;
+constexpr int kSubtitleHeight = 18;
+constexpr int kTextWidth = 520;
+constexpr int kFooterHeight = 32;
+constexpr int kFooterGap = 12;
+constexpr int kPanicWidth = 110;
+constexpr int kSliderLabelHeight = 20;
+constexpr int kValueBoxWidth = 72;
+constexpr int kValueBoxHeight = 18;
+constexpr float kTitleFontSize = 20.0f;
+constexpr float kSubtitleFontSize = 12.0f;
+constexpr float kSubtitleAlpha = 0.55f;
 } // namespace
 
 VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
@@ -29,18 +54,54 @@ VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     jitter.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
     formant.slider.setColour (juce::Slider::rotarySliderFillColourId, kFilter);
 
-    panicButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffa3282e));
+    // El pánico es un parámetro booleano: sin clickingTogglesState el
+    // botón nunca cambiaría de estado y la ButtonAttachment no lo vería.
+    panicButton.setClickingTogglesState (true);
+    panicButton.setColour (juce::TextButton::buttonColourId, kAlarm);
+    panicButton.setColour (juce::TextButton::buttonOnColourId, kAlarm.darker());
     panicButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    panicButton.setTooltip ("Silencia la salida al instante. Atajo: Esc");
     addAndMakeVisible (panicButton);
     panicAttachment =
         std::make_unique<ButtonAttachment> (processor.apvts, ParamID::panic, panicButton);
 
-    failureLabel.setText ({}, juce::dontSendNotification);
-    failureLabel.setColour (juce::Label::textColourId, juce::Colour (0xffa3282e));
-    failureLabel.setJustificationType (juce::Justification::centredRight);
-    addAndMakeVisible (failureLabel);
+    failureButton.setColour (juce::TextButton::buttonColourId, kAlarm);
+    failureButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    failureButton.onClick = [this]
+    {
+        processor.getEngine().clearFailure();
+        processor.getEngine().clearInputClip();
+    };
+    addChildComponent (failureButton);
 
-    setSize (640, 320);
+    setWantsKeyboardFocus (true);
+    setSize (kWidth, kHeight);
+    startTimerHz (kIndicatorRefreshHz);
+}
+
+bool VoiceModEditor::keyPressed (const juce::KeyPress& key)
+{
+    if (key != juce::KeyPress::escapeKey)
+        return false;
+
+    if (auto* panic = processor.apvts.getParameter (ParamID::panic))
+        panic->setValueNotifyingHost (panic->getValue() < 0.5f ? 1.0f : 0.0f);
+    return true;
+}
+
+void VoiceModEditor::timerCallback()
+{
+    const auto& engine = processor.getEngine();
+    juce::String warning;
+
+    if (engine.hasFailed())
+        warning << "FALLO: " << engine.getFailureCount() << " bloque(s) con NaN/Inf silenciados. ";
+    if (engine.hasInputClipped())
+        warning << "Entrada saturada: baja la ganancia del micro. ";
+
+    failureButton.setVisible (warning.isNotEmpty());
+    if (warning.isNotEmpty())
+        failureButton.setButtonText (warning + "(clic para borrar)");
 }
 
 void VoiceModEditor::setUpSlider (LabelledSlider& s, const juce::String& text, const char* paramID)
@@ -51,7 +112,7 @@ void VoiceModEditor::setUpSlider (LabelledSlider& s, const juce::String& text, c
     addAndMakeVisible (s.label);
 
     s.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    s.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 72, 18);
+    s.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, kValueBoxWidth, kValueBoxHeight);
     addAndMakeVisible (s.slider);
 
     s.attachment = std::make_unique<SliderAttachment> (processor.apvts, paramID, s.slider);
@@ -62,36 +123,33 @@ void VoiceModEditor::paint (juce::Graphics& g)
     g.fillAll (kGround);
 
     g.setColour (kInk);
-    g.setFont (juce::FontOptions (20.0f).withStyle ("Bold"));
-    g.drawText ("Modulador de Voz", 16, 12, 300, 26, juce::Justification::left);
+    g.setFont (juce::FontOptions (kTitleFontSize).withStyle ("Bold"));
+    g.drawText ("Doble", kMargin, kTitleTop, kTextWidth, kTitleHeight, juce::Justification::left);
 
-    g.setColour (kInk.withAlpha (0.55f));
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("naranja = fuente (cuerdas vocales)   ·   azul = filtro (tracto vocal)", 16, 38,
-                520, 18, juce::Justification::left);
-
-    // TODO(M3 · T3.2): aquí va SpectrumView — espectro, envolvente
-    //                  superpuesta y marcadores F1/F2/F3.
+    g.setColour (kInk.withAlpha (kSubtitleAlpha));
+    g.setFont (juce::FontOptions (kSubtitleFontSize));
+    g.drawText ("naranja = fuente (cuerdas vocales)   ·   azul = filtro (tracto vocal)", kMargin,
+                kSubtitleTop, kTextWidth, kSubtitleHeight, juce::Justification::left);
 }
 
 void VoiceModEditor::resized()
 {
-    auto area = getLocalBounds().reduced (16);
-    area.removeFromTop (48); // cabecera
+    auto area = getLocalBounds().reduced (kMargin);
+    area.removeFromTop (kHeaderHeight);
 
-    auto bottom = area.removeFromBottom (32);
-    panicButton.setBounds (bottom.removeFromLeft (110));
-    failureLabel.setBounds (bottom.reduced (8, 0));
+    auto bottom = area.removeFromBottom (kFooterHeight);
+    panicButton.setBounds (bottom.removeFromLeft (kPanicWidth));
+    failureButton.setBounds (bottom.reduced (8, 0));
 
-    area.removeFromBottom (12);
+    area.removeFromBottom (kFooterGap);
 
-    LabelledSlider* all[] { &pitch, &formant, &breath, &jitter, &dryWet, &gain };
-    const int columnWidth = area.getWidth() / 6;
+    const std::array<LabelledSlider*, 6> all { &pitch, &formant, &breath, &jitter, &dryWet, &gain };
+    const int columnWidth = area.getWidth() / static_cast<int> (all.size());
 
     for (auto* s : all)
     {
         auto column = area.removeFromLeft (columnWidth);
-        s->label.setBounds (column.removeFromTop (20));
+        s->label.setBounds (column.removeFromTop (kSliderLabelHeight));
         s->slider.setBounds (column);
     }
 }

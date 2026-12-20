@@ -7,7 +7,8 @@ namespace mv
 class VoiceModProcessor;
 
 /**
-    UI mínima de M1: un slider por parámetro y el botón de pánico.
+    UI mínima: un slider por parámetro, el botón de pánico (también con
+    Esc) y el aviso de fallo del limitador o de entrada saturada.
 
     En M3 llega SpectrumView, que es donde esto se convierte en el
     laboratorio: espectro en vivo, envolvente superpuesta, marcadores
@@ -15,7 +16,7 @@ class VoiceModProcessor;
     directamente — consumirá un juce::AbstractFifo que llena el hilo de
     audio (ADR-004).
 */
-class VoiceModEditor : public juce::AudioProcessorEditor
+class VoiceModEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit VoiceModEditor (VoiceModProcessor&);
@@ -23,8 +24,11 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
 
 private:
+    void timerCallback() override;
+
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
@@ -44,7 +48,8 @@ private:
     juce::TextButton panicButton { "PANICO" };
     std::unique_ptr<ButtonAttachment> panicAttachment;
 
-    juce::Label failureLabel;
+    // Invisible salvo que haya algo que avisar; al pulsarlo se borra el aviso.
+    juce::TextButton failureButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoiceModEditor)
 };

@@ -5,7 +5,7 @@
 | ADR-001 | C++ con JUCE 8 como framework | Aceptada · **enmendada 2026-09-04** | 2026-09-03 |
 | ADR-002 | Phase vocoder STFT + envolvente cepstral como motor | Aceptada | 2026-09-03 |
 | ADR-003 | N = 1024 / H = 256 como punto de latencia por defecto | Aceptada | 2026-09-03 |
-| ADR-004 | APVTS + atómicos como única frontera UI ↔ audio | Aceptada | 2026-09-03 |
+| ADR-004 | APVTS + atómicos como única frontera UI ↔ audio | Aceptada · **enmendada 2026-12-20** | 2026-09-03 |
 | ADR-005 | App standalone + cable virtual como ruta de entrega | Aceptada | 2026-09-03 |
 | ADR-006 | Dos modos: Cuerpo (DSP) e Identidad (neuronal) | Aceptada | 2026-09-04 |
 | ADR-007 | Inferencia en un proceso Python aparte, no dentro del plugin | Aceptada | 2026-09-04 |
@@ -234,6 +234,13 @@ audible o un corte, no un error en un log.
 2. **Cola de mensajes UI → audio** — más flexible, permite comandos además de valores. Rechazada
    por YAGNI: con parámetros escalares los atómicos bastan, y APVTS ya resuelve gratis la
    automatización del host y la serialización de estado.
+
+### Enmienda 2026-12-20 — escalares por atómico, flujos por FIFO
+
+El `AbstractFifo` es para flujos (tramas de espectro, eventos). Un indicador escalar que la UI
+sólo necesita leer en su último valor —bandera de fallo del limitador, entrada saturada,
+contadores— viaja como `std::atomic` con orden relajado, igual que los parámetros en sentido
+contrario. Sigue sin haber locks ni lecturas de estado no atómico desde la UI.
 
 ---
 

@@ -9,16 +9,6 @@
 
 using namespace mv;
 
-// ---------------------------------------------------------------------
-// Sobre el tag [!mayfail]:
-//   Marca los tests que estan en ROJO POR DISENO — la implementacion aun
-//   no existe (TDD: el test se escribe primero). Catch2 los EJECUTA y
-//   REPORTA el fallo, pero no tumba la suite, para que la CI no este roja
-//   desde el primer commit.
-//   AL IMPLEMENTAR: quita el tag. A partir de ahi el test protege de
-//   regresiones de verdad.
-// ---------------------------------------------------------------------
-
 namespace
 {
 constexpr double kSampleRate = 48000.0;
@@ -45,9 +35,10 @@ std::vector<float> makeSine (int numSamples, float freqHz, float amp = 0.3f)
 // introducir una regresión que de otro modo habrías descubierto semanas
 // después preguntándote por qué "suena raro".
 //
-// ESTADO: ROJO hasta que M2 implemente el camino completo.
+// Los primeros 50 ms son la rampa de entrada obligatoria (FR-23): se
+// comparan sólo las muestras posteriores.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engine][m2][!mayfail]")
+TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engine][m2]")
 {
     VoiceEngine engine;
     engine.prepare (kSampleRate, 512);
@@ -64,12 +55,12 @@ TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engi
         engine.process (buffer.data() + pos, n, params);
     }
 
-    const int latency = engine.getLatencySamples();
+    const auto latency = static_cast<size_t> (engine.getLatencySamples());
+    const auto fadeIn = static_cast<size_t> (kSampleRate * SafetyLimiter::kFadeInMs / 1000.0);
     float maxDiff = 0.0f;
 
-    for (size_t i = 0; i + static_cast<size_t> (latency) < input.size(); ++i)
-        maxDiff =
-            std::max (maxDiff, std::abs (buffer[i + static_cast<size_t> (latency)] - input[i]));
+    for (size_t i = fadeIn; i + latency < input.size(); ++i)
+        maxDiff = std::max (maxDiff, std::abs (buffer[i + latency] - input[i]));
 
     INFO ("diferencia maxima: " << maxDiff);
     REQUIRE (maxDiff < 1.0e-3f);
@@ -137,4 +128,76 @@ TEST_CASE ("VoiceEngine silencia la salida cuando se activa el panico", "[engine
 
     for (const float s : buffer)
         REQUIRE (s == 0.0f);
+}
+
+namespace
+{
+std::vector<float> runEngine (VoiceEngine& engine,
+                              std::vector<float> buffer,
+                              int blockSize,
+                              const EngineParameters& params)
+{
+    for (size_t pos = 0; pos < buffer.size(); pos += static_cast<size_t> (blockSize))
+    {
+        const int n = static_cast<int> (
+            std::min<size_t> (static_cast<size_t> (blockSize), buffer.size() - pos));
+        engine.process (buffer.data() + pos, n, params);
+    }
+    return buffer;
+}
+} // namespace
+
+// Con mezcla 0 % sale sólo el seco, retrasado lo mismo que el húmedo: el
+// A/B no salta en el tiempo (FR-27).
+TEST_CASE ("VoiceEngine alinea el camino seco con la latencia del humedo", "[engine][m2]")
+{
+    VoiceEngine engine;
+    engine.prepare (kSampleRate, 512);
+
+    std::vector<float> input (8192, 0.0f);
+    constexpr size_t kImpulseAt = 4000;
+    input[kImpulseAt] = 0.5f;
+
+    EngineParameters params;
+    params.dryWet = 0.0f;
+    const auto output = runEngine (engine, input, 512, params);
+
+    const auto expectedAt = kImpulseAt + static_cast<size_t> (engine.getLatencySamples());
+    REQUIRE (std::abs (output[expectedAt] - 0.5f) < 1.0e-4f);
+    REQUIRE (std::abs (output[expectedAt - 1]) < 1.0e-4f);
+}
+
+TEST_CASE ("VoiceEngine procesa bloques mayores que los preparados", "[engine][m2]")
+{
+    VoiceEngine reference;
+    reference.prepare (kSampleRate, 4096);
+    VoiceEngine undersized;
+    undersized.prepare (kSampleRate, 256);
+
+    const auto input = makeSine (16384, 330.0f);
+    EngineParameters params;
+    params.dryWet = 0.5f;
+
+    const auto expected = runEngine (reference, input, 4096, params);
+    const auto actual = runEngine (undersized, input, 4096, params);
+
+    for (size_t i = 0; i < expected.size(); ++i)
+        REQUIRE (std::abs (actual[i] - expected[i]) < 1.0e-5f);
+}
+
+TEST_CASE ("VoiceEngine avisa de entrada saturada", "[engine][m2]")
+{
+    VoiceEngine engine;
+    engine.prepare (kSampleRate, 512);
+
+    auto quiet = makeSine (512, 220.0f, 0.5f);
+    engine.process (quiet.data(), 512, EngineParameters {});
+    REQUIRE_FALSE (engine.hasInputClipped());
+
+    auto loud = makeSine (512, 220.0f, 1.0f);
+    engine.process (loud.data(), 512, EngineParameters {});
+    REQUIRE (engine.hasInputClipped());
+
+    engine.clearInputClip();
+    REQUIRE_FALSE (engine.hasInputClipped());
 }
