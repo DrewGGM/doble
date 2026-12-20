@@ -7,16 +7,16 @@ VoiceModProcessor::VoiceModProcessor()
     : juce::AudioProcessor (BusesProperties()
                                 .withInput ("Entrada", juce::AudioChannelSet::mono(), true)
                                 .withOutput ("Salida", juce::AudioChannelSet::mono(), true)),
-      apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
+      apvts (*this, nullptr, "PARAMETERS", createParameterLayout()),
+      // Cacheados una vez, aquí. Nunca dentro de processBlock.
+      pitchParam (apvts.getRawParameterValue (ParamID::pitchShift)),
+      formantParam (apvts.getRawParameterValue (ParamID::formantShift)),
+      breathParam (apvts.getRawParameterValue (ParamID::breath)),
+      jitterParam (apvts.getRawParameterValue (ParamID::jitter)),
+      dryWetParam (apvts.getRawParameterValue (ParamID::dryWet)),
+      gainParam (apvts.getRawParameterValue (ParamID::outputGain)),
+      panicParam (apvts.getRawParameterValue (ParamID::panic))
 {
-    // Cacheados una vez, aquí. Nunca dentro de processBlock.
-    pitchParam = apvts.getRawParameterValue (ParamID::pitchShift);
-    formantParam = apvts.getRawParameterValue (ParamID::formantShift);
-    breathParam = apvts.getRawParameterValue (ParamID::breath);
-    jitterParam = apvts.getRawParameterValue (ParamID::jitter);
-    dryWetParam = apvts.getRawParameterValue (ParamID::dryWet);
-    gainParam = apvts.getRawParameterValue (ParamID::outputGain);
-    panicParam = apvts.getRawParameterValue (ParamID::panic);
 }
 
 void VoiceModProcessor::prepareToPlay (double sampleRate, int maxBlockSize)

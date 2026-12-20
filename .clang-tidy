@@ -46,3 +46,7 @@ CheckOptions:
       value: true
     - key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor
       value: true
+    # JUCE_DECLARE_NON_COPYABLE borra la copia; sin copia, no declarar el
+    # movimiento es la opción segura y lo que hace todo JUCE.
+    - key: cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted
+      value: true

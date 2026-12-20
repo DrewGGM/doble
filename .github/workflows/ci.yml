@@ -95,4 +95,5 @@ jobs:
         shell: bash
         run: >
           pipx run --spec clang-tidy==19.1.0 clang-tidy -p build --quiet
+          --extra-arg=-Wno-unused-command-line-argument
           $(git ls-files 'src/*.cpp')

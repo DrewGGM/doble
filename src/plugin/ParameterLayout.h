@@ -43,7 +43,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     cosas distintas, y ahí está todo el proyecto. */
 inline float semitonesToRatio (float semitones) noexcept
 {
-    return std::pow (2.0f, semitones / 12.0f);
+    constexpr float kSemitonesPerOctave = 12.0f;
+    return std::pow (2.0f, semitones / kSemitonesPerOctave);
 }
 
 } // namespace mv
