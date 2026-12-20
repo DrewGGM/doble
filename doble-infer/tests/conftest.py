@@ -70,7 +70,7 @@ def rmvpe_falso(ruta):
 
 
 def rmvpe_local(ruta):
-    pesos = np.random.default_rng(3).standard_normal((128, 360)).astype(np.float32)
+    pesos = (0.01 * np.random.default_rng(3).standard_normal((128, 360))).astype(np.float32)
     nodos = [
         helper.make_node("Transpose", ["input"], ["mel_t"], perm=[0, 2, 1]),
         helper.make_node("MatMul", ["mel_t", "pesos"], ["logitos"]),

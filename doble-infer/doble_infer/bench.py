@@ -40,7 +40,9 @@ def leer_wav(ruta: Path, tasa: int) -> np.ndarray:
     origen, datos = wavfile.read(ruta)
     if datos.ndim > 1:
         datos = datos.mean(axis=1)
-    if np.issubdtype(datos.dtype, np.integer):
+    if datos.dtype == np.uint8:                 # WAV de 8 bits: sin signo, centrado en 128
+        datos = (datos.astype(np.float32) - 128.0) / 128.0
+    elif np.issubdtype(datos.dtype, np.integer):
         datos = datos / float(np.iinfo(datos.dtype).max)
     return fx.remuestrear(datos.astype(np.float32), origen, tasa)
 
@@ -95,6 +97,8 @@ def renderizar(vc: VoiceConverter, voz: np.ndarray, destino: Path) -> np.ndarray
     """Trozos pegados uno tras otro (sin crossfade): salida == trozo."""
     ventana, trozo = vc.disposicion
     contexto = ventana - trozo
+    if len(voz) < trozo:
+        raise ValueError(f"la grabacion dura menos que un trozo ({trozo} muestras)")
     entrada = np.concatenate([np.zeros(contexto, np.float32), voz])
     trozos = [vc.convert(entrada[i - contexto:i + trozo], trozo, end_position=i + trozo)
               for i in range(contexto, len(entrada) - trozo + 1, trozo)]

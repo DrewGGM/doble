@@ -13,6 +13,7 @@ alineado (ctypes), que en x86-64 es atomico.
 """
 
 import ctypes
+import math
 import mmap
 import struct
 import time
@@ -47,7 +48,10 @@ SLOT_END_POSITION = 24
 ACCESO_TOTAL_EVENTO = 0x1F0003
 SINCRONIZAR = 0x00100000          # SYNCHRONIZE: basta para esperar a un proceso
 ESPERA_CUMPLIDA = 0
+ESPERA_FALLIDA = 0xFFFFFFFF
 REINTENTOS_VOZ = 3
+# Tono previo que acepta el plugin (FR-42): lo que llegue fuera se acota.
+MAX_SEMITONOS = 24.0
 
 
 ALINEACION_RANURA = 64
@@ -79,6 +83,7 @@ def _kernel32():
     k32.OpenProcess.restype = ctypes.c_void_p
     k32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
     k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    k32.WaitForSingleObject.restype = ctypes.c_uint32
     k32.SetEvent.argtypes = [ctypes.c_void_p]
     k32.CloseHandle.argtypes = [ctypes.c_void_p]
     return k32
@@ -86,7 +91,7 @@ def _kernel32():
 
 class Padre:
     """El proceso que lanzo a doble-infer. Si no se puede abrir (ya no
-    existe), cuenta como muerto."""
+    existe) o no se puede esperar, cuenta como muerto."""
 
     def __init__(self, pid: int):
         self._k32 = _kernel32()
@@ -94,7 +99,7 @@ class Padre:
 
     def murio(self) -> bool:
         return not self._proceso or \
-            self._k32.WaitForSingleObject(self._proceso, 0) == ESPERA_CUMPLIDA
+            self._k32.WaitForSingleObject(self._proceso, 0) in (ESPERA_CUMPLIDA, ESPERA_FALLIDA)
 
     def cerrar(self) -> None:
         if self._proceso:
@@ -188,6 +193,8 @@ class Canal:
             return None
         largo, salida = struct.unpack_from("<II", self._mem, base + SLOT_LENGTH)
         (semitonos,) = struct.unpack_from("<f", self._mem, base + SLOT_PITCH)
+        semitonos = min(max(semitonos, -MAX_SEMITONOS), MAX_SEMITONOS) \
+            if math.isfinite(semitonos) else 0.0
         fin = self._u64(base + SLOT_END_POSITION).value
         largo = min(largo, self.max_window)
         ventana = np.frombuffer(self._mem, np.float32, largo,
@@ -215,7 +222,9 @@ class Canal:
 
     def publicar_estado(self, estado: int, mensaje: str | None = None) -> None:
         if mensaje is not None:
+            # Sin partir un caracter UTF-8 por la mitad al recortar.
             texto = mensaje.encode("utf-8")[: BYTES_MENSAJE - 1]
+            texto = texto.decode("utf-8", errors="ignore").encode("utf-8")
             self._mem[STATUS_MESSAGE:STATUS_MESSAGE + BYTES_MENSAJE] = (
                 texto.ljust(BYTES_MENSAJE, b"\0"))
         self._escribir_u32(STATE, estado)

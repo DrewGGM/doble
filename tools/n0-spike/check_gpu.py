@@ -22,8 +22,10 @@ Uso
     pip install "onnxruntime-gpu[cuda,cudnn]" numpy onnx
     python tools/n0-spike/check_gpu.py
 
-Puerta N0: CUDA tiene que estar activo de verdad y una inferencia tipica debe
-tardar menos de ~80 ms. Si no, el Modo Identidad no existe en esta maquina.
+Puerta N0: CUDA tiene que estar activo de verdad (esto lo comprueba el script)
+y la cadena RVC completa debe tardar menos de ~80 ms (eso lo mide
+`python -m doble_infer.bench`). Si no, el Modo Identidad no existe en esta
+maquina.
 """
 
 import json
@@ -34,7 +36,6 @@ import tempfile
 import time
 
 MIN_COMPUTE_CAPABILITY = (12, 0)   # Blackwell, RTX 50xx
-TARGET_INFERENCE_MS = 80.0
 MATMUL_N = 1024
 REPETICIONES = 20
 
@@ -83,8 +84,8 @@ def revisar_gpu():
              "--query-gpu=name,memory.total,driver_version,compute_cap",
              "--format=csv,noheader"],
             capture_output=True, text=True, timeout=10)
-    except FileNotFoundError:
-        print("  AVISO  nvidia-smi no encontrado.")
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        print("  AVISO  nvidia-smi no encontrado o no responde.")
         return None
     if salida.returncode != 0:
         print("  AVISO  nvidia-smi fallo. Driver NVIDIA ausente?")
@@ -92,7 +93,11 @@ def revisar_gpu():
 
     linea = salida.stdout.strip().splitlines()[0]
     print(f"  {linea}")
-    mayor, menor = (int(x) for x in linea.split(",")[-1].strip().split("."))
+    try:
+        mayor, menor = (int(x) for x in linea.split(",")[-1].strip().split("."))
+    except ValueError:
+        print("  AVISO  nvidia-smi no dio la compute capability.")
+        return None
     if (mayor, menor) >= MIN_COMPUTE_CAPABILITY:
         print()
         print(f"  sm_{mayor}{menor} es Blackwell o posterior: hace falta un")
@@ -194,7 +199,7 @@ def probar_inferencia(ort):
 def main():
     print()
     print("  Doble · Spike N0 — verificacion de GPU")
-    print(f"  Puerta: CUDA activo de verdad + inferencia < {TARGET_INFERENCE_MS:.0f} ms")
+    print("  Puerta: CUDA activo de verdad (la cadena RVC < 80 ms la mide doble_infer.bench)")
 
     ort = revisar_onnxruntime()
     revisar_gpu()

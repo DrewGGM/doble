@@ -19,7 +19,8 @@ _numeros = itertools.count()
 
 
 class LadoCpp:
-    def __init__(self):
+    def __init__(self, voces):
+        self.voces = voces              # la biblioteca: pedir_voz recibe nombres
         self.nombre = f"Local\\DobleTest-{os.getpid()}-{next(_numeros)}"
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         k32.CreateEventW.restype = ctypes.c_void_p
@@ -65,7 +66,10 @@ class LadoCpp:
         largo = self.u32(base + 8)
         return np.frombuffer(self.mem[base + 64:base + 64 + 4 * largo], np.float32)
 
-    def pedir_voz(self, ruta):
+    def pedir_voz(self, nombre):
+        return self.pedir_ruta(str(self.voces / nombre))
+
+    def pedir_ruta(self, ruta):
         campo = ruta.encode().ljust(shm.BYTES_RUTA_VOZ, b"\0")
         self.mem[shm.VOICE_PATH:shm.VOICE_PATH + shm.BYTES_RUTA_VOZ] = campo
         self.serie += 1
@@ -92,8 +96,10 @@ class ConversorFalso:
     model_rate = 40000
 
     def __init__(self, factor, retardo_s=0.0, disposicion=None, falla=False,
-                 grafo=True, captura_rota=False):
+                 grafo=True, captura_rota=False, corta=False, nan=False):
         self.factor = factor
+        self.corta = corta
+        self.nan = nan
         self.retardo_s = retardo_s
         self.disposicion = disposicion
         self.falla = falla
@@ -106,7 +112,8 @@ class ConversorFalso:
     @classmethod
     def desde_ruta(cls, ruta, retardo_s, disposicion, grafo):
         return cls(float(ruta.stem.split("x")[-1]), retardo_s, disposicion,
-                   "falla" in ruta.stem, grafo, "captura" in ruta.stem)
+                   "falla" in ruta.stem, grafo, "captura" in ruta.stem, "corta" in ruta.stem,
+                   "nan" in ruta.stem)
 
     def preparar(self):
         if self.captura_rota and self.grafo:
@@ -117,7 +124,7 @@ class ConversorFalso:
         return False
 
     def con_voz(self, ruta, grafo=True):
-        if "rota" in str(ruta):
+        if "rota" in ruta.stem:
             raise RuntimeError("modelo corrupto")
         return ConversorFalso.desde_ruta(ruta, self.retardo_s, self.disposicion, grafo)
 
@@ -127,4 +134,6 @@ class ConversorFalso:
         time.sleep(self.retardo_s)
         if self.falla:
             raise RuntimeError("la GPU no responde")
-        return (ventana[-salida:] * self.factor + semitonos).astype(np.float32)
+        salida -= 1 if self.corta else 0
+        factor = np.nan if self.nan else self.factor
+        return (ventana[-salida:] * factor + semitonos).astype(np.float32)

@@ -7,6 +7,7 @@ nodo. Cada sesion se crea perfilando, se ejecuta una vez para calentar y se
 cierra el perfil; a partir de ahi corre sin coste extra.
 """
 
+import itertools
 import json
 import os
 import tempfile
@@ -33,6 +34,9 @@ def _cargar_dll_cuda() -> None:
     _DLL_CARGADAS = True
 
 
+_perfiles = itertools.count()
+
+
 def crear_sesion(modelo: Path | bytes, proveedores: list[str],
                  dimensiones: dict[str, int] | None = None,
                  grafo_cuda: bool = False) -> ort.InferenceSession:
@@ -46,7 +50,10 @@ def crear_sesion(modelo: Path | bytes, proveedores: list[str],
     opciones.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     opciones.log_severity_level = 3
     opciones.enable_profiling = True
-    opciones.profile_file_prefix = os.path.join(tempfile.gettempdir(), "doble_perfil")
+    # ONNX Runtime sólo añade la fecha al segundo: dos sesiones (o dos
+    # instancias del plugin) creadas en el mismo segundo compartirían archivo.
+    opciones.profile_file_prefix = os.path.join(
+        tempfile.gettempdir(), f"doble_perfil_{os.getpid()}_{next(_perfiles)}")
     for nombre, valor in (dimensiones or {}).items():
         opciones.add_free_dimension_override_by_name(nombre, valor)
     if grafo_cuda and CUDA in proveedores:

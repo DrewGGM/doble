@@ -12,6 +12,7 @@ import time
 import numpy as np
 import pytest
 
+from doble_infer import servidor as modulo_servidor
 from doble_infer import shm
 from doble_infer.servidor import FALLOS_SEGUIDOS, SALIDA_FALLO, Servidor
 from tests.falsos_shm import RESULTADO, VENTANA, ConversorFalso, LadoCpp
@@ -20,19 +21,20 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="memoria compart
 
 
 @pytest.fixture
-def entorno():
-    lado = LadoCpp()
+def entorno(tmp_path):
+    lado = LadoCpp(tmp_path)
     creados = []
 
-    def arrancar(retardo_s=0.0, padre=None):
+    def arrancar(retardo_s=0.0, padre=None, carga_s=0.0):
         def crear(_modelos, ruta, _tasa, window_len, out_len, grafo_cuda=True):
+            time.sleep(carga_s)
             return ConversorFalso.desde_ruta(ruta, retardo_s, (window_len, out_len), grafo_cuda)
 
         def ejecutar():
             lado.codigo = servidor.ejecutar()
 
         canal = shm.Canal(lado.nombre)
-        servidor = Servidor(canal, None, crear, padre)
+        servidor = Servidor(canal, None, crear, padre, biblioteca=tmp_path)
         hilo = threading.Thread(target=ejecutar, daemon=True)
         hilo.start()
         creados.append((canal, hilo))
@@ -55,7 +57,7 @@ def rampa(n=VENTANA):
 def test_ida_y_vuelta_con_voz_cargada(entorno):
     lado, arrancar = entorno
     arrancar()
-    serie = lado.pedir_voz("C:/voces/personaje_x2.onnx")
+    serie = lado.pedir_voz("personaje_x2.onnx")
     assert lado.esperar(lambda: lado.u32(shm.LOADED_VOICE_SERIAL) == serie)
     assert lado.u32(shm.STATE) == shm.LISTO
     assert lado.u32(shm.PROVIDER) == shm.PROVEEDOR_CPU
@@ -207,7 +209,7 @@ def test_una_ruta_a_medio_escribir_no_se_carga(entorno):
     serie = lado.pedir_voz("x2.onnx")
     assert lado.esperar(lambda: lado.u32(shm.LOADED_VOICE_SERIAL) == serie)
     struct.pack_into("<I", lado.mem, shm.VOICE_SERIAL, 0)
-    campo = b"a_medias_x7.onnx".ljust(shm.BYTES_RUTA_VOZ, b"\0")
+    campo = str(lado.voces / "a_medias_x7.onnx").encode().ljust(shm.BYTES_RUTA_VOZ, b"\0")
     lado.mem[shm.VOICE_PATH:shm.VOICE_PATH + shm.BYTES_RUTA_VOZ] = campo
     time.sleep(0.4)
     assert lado.u32(shm.STATE) == shm.LISTO
@@ -216,6 +218,76 @@ def test_una_ruta_a_medio_escribir_no_se_carga(entorno):
     assert lado.esperar(lambda: lado.u32(shm.LOADED_VOICE_SERIAL) == serie + 1)
     lado.pedir(1, rampa(), 480)
     assert np.allclose(lado.respuesta(1), rampa()[-480:] * 7)
+
+
+def test_la_extension_no_distingue_mayusculas(entorno):
+    """Como el plugin, que lista *.onnx sin distinguirlas en Windows."""
+    lado, arrancar = entorno
+    arrancar()
+    serie = lado.pedir_voz("Personaje_x2.ONNX")
+    assert lado.esperar(lambda: lado.u32(shm.LOADED_VOICE_SERIAL) == serie)
+
+
+@pytest.mark.parametrize("ruta", ["..\\fuera_x3.onnx", "C:/otra/carpeta/x3.onnx",
+                                  "x3.onnx", "voz_x3.txt"])
+def test_solo_carga_voces_de_la_biblioteca(entorno, ruta):
+    """La ruta sale de un preset: ni rutas relativas, ni otras carpetas, ni
+    otra cosa que un .onnx de la biblioteca."""
+    lado, arrancar = entorno
+    hilo = arrancar()
+    if ruta.startswith("..") or ruta.endswith(".txt"):
+        ruta = str(lado.voces / ruta)
+    lado.pedir_ruta(ruta)
+    assert lado.esperar(lambda: lado.u32(shm.STATE) == shm.FALLO)
+    assert "no es una voz" in lado.texto(shm.STATUS_MESSAGE)
+    assert lado.servidor.conversor is None and hilo.is_alive()
+
+
+def test_una_carga_colgada_publica_fallo_y_sale(entorno, monkeypatch):
+    """El latido sigue mientras carga, asi que el plugin no la veria."""
+    monkeypatch.setattr(modulo_servidor, "PLAZO_CARGA_S", 0.3)
+    lado, arrancar = entorno
+    hilo = arrancar(carga_s=3.0)
+    lado.pedir_voz("x2.onnx")
+    hilo.join(2.0)
+    assert not hilo.is_alive() and lado.codigo == SALIDA_FALLO
+    assert lado.u32(shm.STATE) == shm.FALLO
+    assert "no termino" in lado.texto(shm.STATUS_MESSAGE)
+
+
+@pytest.mark.parametrize("voz", ["corta_x2.onnx", "nan_x2.onnx"])
+def test_una_salida_que_no_es_voz_cuenta_como_fallo(entorno, voz):
+    """De otra longitud, el plugin la descartaria en silencio; no finita,
+    la tiraria a seco. Las dos cuentan para FALLOS_SEGUIDOS."""
+    lado, arrancar = entorno
+    arrancar()
+    lado.pedir_voz(voz)
+    assert lado.esperar(lambda: lado.u32(shm.STATE) == shm.LISTO)
+    lado.pedir(1, rampa(), 480)
+    assert lado.esperar(lambda: lado.servidor._fallos == 1)
+    assert lado.respuesta(1, plazo_ms=100) is None
+
+
+def test_un_tono_no_finito_llega_como_cero(entorno):
+    lado, arrancar = entorno
+    arrancar()
+    lado.pedir_voz("x2.onnx")
+    assert lado.esperar(lambda: lado.u32(shm.STATE) == shm.LISTO)
+    lado.pedir(1, rampa(), 480, semitonos=float("nan"))
+    assert np.allclose(lado.respuesta(1), rampa()[-480:] * 2)
+    lado.pedir(2, rampa(), 480, semitonos=1000.0)
+    assert np.allclose(lado.respuesta(2), rampa()[-480:] * 2 + shm.MAX_SEMITONOS)
+
+
+def test_una_voz_nueva_empieza_la_cuenta_de_fallos(entorno):
+    lado, arrancar = entorno
+    arrancar()
+    lado.pedir_voz("x2.onnx")
+    assert lado.esperar(lambda: lado.u32(shm.STATE) == shm.LISTO)
+    lado.servidor._fallos = FALLOS_SEGUIDOS - 1
+    serie = lado.pedir_voz("x3.onnx")
+    assert lado.esperar(lambda: lado.u32(shm.LOADED_VOICE_SERIAL) == serie)
+    assert lado.servidor._fallos == 0
 
 
 def test_sale_cuando_muere_el_padre(entorno):
@@ -231,6 +303,14 @@ def test_sale_cuando_muere_el_padre(entorno):
         assert not hilo.is_alive() and lado.codigo == 0
     finally:
         padre.kill()
+
+
+def test_un_padre_que_no_se_puede_esperar_cuenta_como_muerto():
+    """WAIT_FAILED (aqui, un handle que no es de nadie) no es "sigue vivo"."""
+    vigilado = shm.Padre(os.getpid())
+    vigilado.cerrar()
+    vigilado._proceso = 0x7FFFFFF0
+    assert vigilado.murio()
 
 
 def test_un_padre_que_ya_no_existe_cuenta_como_muerto():
@@ -278,9 +358,20 @@ def test_las_ranuras_van_alineadas_a_64_bytes(muestras):
     assert shm.offset_respuesta(1, muestras, 7) % 64 == 0
 
 
-def test_region_ajena_se_rechaza():
+def test_una_region_sin_contrato_se_rechaza():
+    """Una region que no creo el plugin (sin su magia ni su version)."""
     with pytest.raises(RuntimeError):
         shm.Canal(f"Local\\DobleTestVacia-{os.getpid()}")
+
+
+def test_una_region_de_otra_version_se_rechaza(tmp_path):
+    lado = LadoCpp(tmp_path)
+    try:
+        struct.pack_into("<I", lado.mem, shm.VERSION_OFF, shm.VERSION + 1)
+        with pytest.raises(RuntimeError, match="contrato desconocido"):
+            shm.Canal(lado.nombre)
+    finally:
+        lado.cerrar()
 
 
 def test_el_proceso_blindado_no_abre_sockets_ni_escribe():

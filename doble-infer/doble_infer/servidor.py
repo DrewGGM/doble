@@ -17,6 +17,10 @@ Reglas del proceso:
   · Si FALLOS_SEGUIDOS conversiones seguidas fallan, publica FALLO y sale con
     codigo 1: el supervisor de C++ lo relanza. Un fallo suelto no toca el
     estado: LISTO y FALLO solo salen de la carga de una voz.
+  · Solo carga voces de la biblioteca (rutas.dir_voces): la ruta llega por la
+    memoria compartida y sale de un preset, que puede venir de cualquier sitio.
+  · Una carga que pasa de PLAZO_CARGA_S no va a terminar: publica FALLO y sale
+    con codigo 1. El latido no lo detectaria, porque el bucle sigue girando.
 
 Carga y cambio de voz (FR-39). El hilo de carga abre las sesiones, reescribe
 la voz y la calienta con ejecuciones normales, que conviven con la voz
@@ -40,8 +44,11 @@ import threading
 import time
 from pathlib import Path
 
+import numpy as np
+
 from doble_infer import shm
 from doble_infer.model import VoiceConverter
+from doble_infer.rutas import dir_voces
 from doble_infer.sesiones import memoria_gpu_mb
 
 ESPERA_MS = 100
@@ -49,6 +56,9 @@ LATIDO_S = 0.1
 PLAZO_VUELTA_S = 2.0
 FALLOS_SEGUIDOS = 5
 SALIDA_FALLO = 1
+# La primera carga (ContentVec, RMVPE, la voz y sus calentamientos) tarda
+# segundos; esto es un orden de magnitud mas.
+PLAZO_CARGA_S = 120.0
 
 
 def _sin_red(*_args, **_kwargs):
@@ -78,16 +88,18 @@ def blindar_proceso() -> None:
 
 class Servidor:
     def __init__(self, canal: shm.Canal, dir_modelos: Path, crear=VoiceConverter,
-                 padre: shm.Padre | None = None):
+                 padre: shm.Padre | None = None, biblioteca: Path | None = None):
         self.canal = canal
         self.dir_modelos = dir_modelos
         self.crear = crear
         self.padre = padre
+        self.biblioteca = (biblioteca or dir_voces()).resolve()
         self.conversor = None
         self.serie_pedida = 0
         self.atendida = 0
         self._fallos = 0
         self._carga: threading.Thread | None = None
+        self._carga_desde = 0.0
         self._cargados: queue.SimpleQueue = queue.SimpleQueue()
         self._parar = threading.Event()
         self._vuelta = time.monotonic()
@@ -104,7 +116,7 @@ class Servidor:
                 self.canal.esperar_peticion(ESPERA_MS)
                 self._instalar()
                 self._revisar_voz()
-                if not self._atender():
+                if not self._atender() or self._carga_colgada():
                     return SALIDA_FALLO
             return 0
         finally:
@@ -127,13 +139,30 @@ class Servidor:
         if serie in (0, self.serie_pedida) or ocupado:
             return
         self.serie_pedida = serie
+        if not self._en_biblioteca(ruta):
+            self.canal.publicar_estado(shm.FALLO, f"{Path(ruta).name}: no es una voz de "
+                                       f"{self.biblioteca}")
+            return
         self.canal.publicar_estado(shm.CARGANDO, f"cargando {Path(ruta).name}")
         self._lanzar_carga(serie, ruta, grafo=True)
+
+    def _en_biblioteca(self, ruta: str) -> bool:
+        voz = Path(ruta)
+        return voz.is_absolute() and voz.suffix.lower() == ".onnx" and \
+            voz.resolve().parent == self.biblioteca
 
     def _lanzar_carga(self, serie: int, ruta: str, grafo: bool) -> None:
         self._carga = threading.Thread(target=self._cargar, args=(serie, ruta, grafo),
                                        daemon=True)
+        self._carga_desde = time.monotonic()
         self._carga.start()
+
+    def _carga_colgada(self) -> bool:
+        if not (self._carga and self._carga.is_alive()) or \
+                time.monotonic() - self._carga_desde < PLAZO_CARGA_S:
+            return False
+        self.canal.publicar_estado(shm.FALLO, f"la carga no termino en {PLAZO_CARGA_S:.0f} s")
+        return True
 
     def _cargar(self, serie: int, ruta: str, grafo: bool) -> None:
         """Hilo de carga: construye el conversor y lo deja en la cola para
@@ -174,6 +203,7 @@ class Servidor:
         vram = int(despues - antes) if antes is not None and despues is not None else 0
         proveedor = shm.PROVEEDOR_CUDA if nuevo.usa_gpu() else shm.PROVEEDOR_CPU
         self.conversor = nuevo
+        self._fallos = 0
         self.canal.publicar_modelo(proveedor, max(vram, 0), nuevo.model_rate, serie)
         aviso = "" if nuevo.usa_gpu() else " · AVISO: la inferencia corre en CPU"
         if getattr(nuevo, "aviso", None):
@@ -193,6 +223,12 @@ class Servidor:
         try:
             salida = conversor.convert(peticion.ventana, peticion.salida, peticion.semitonos,
                                        peticion.fin or None)
+            # El plugin descarta en silencio una respuesta de otra longitud:
+            # sin esto sonaria seco para siempre con la voz LISTA.
+            if len(salida) != peticion.salida:
+                raise ValueError(f"la voz devolvio {len(salida)} muestras de {peticion.salida}")
+            if not np.isfinite(salida).all():
+                raise ValueError("la voz devolvio muestras no finitas")
         except Exception as error:          # noqa: BLE001 — un trozo perdido, no el proceso
             self._fallos += 1
             if self._fallos < FALLOS_SEGUIDOS:

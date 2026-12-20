@@ -20,6 +20,7 @@ from doble_infer.rutas import dir_modelos
 REPO = "lj1995/VoiceConversionWebUI"
 REVISION = "e6d0c1a17da07c33557852f9dfa2bd44cc75737d"
 BLOQUE = 1 << 20
+PLAZO_S = 60                    # sin datos en este tiempo, la descarga se da por caida
 
 # ruta en el repo -> (ruta local relativa, sha256, bytes). RMVPE ya viene en
 # ONNX y se usa tal cual; el resto es materia prima para doble_infer.export.
@@ -59,10 +60,14 @@ def descargar(ruta_repo: str, carpeta: Path) -> None:
     parcial = destino.with_suffix(destino.suffix + ".part")
     resumen = hashlib.sha256()
     print(f"  bajando   {ruta_repo} ({tamano / 1e6:.0f} MB)")
-    with urllib.request.urlopen(url) as respuesta, parcial.open("wb") as f:
-        while bloque := respuesta.read(BLOQUE):
-            resumen.update(bloque)
-            f.write(bloque)
+    try:
+        with urllib.request.urlopen(url, timeout=PLAZO_S) as respuesta, parcial.open("wb") as f:
+            while bloque := respuesta.read(BLOQUE):
+                resumen.update(bloque)
+                f.write(bloque)
+    except OSError:
+        parcial.unlink(missing_ok=True)
+        raise
 
     if resumen.hexdigest() != esperado:
         parcial.unlink()

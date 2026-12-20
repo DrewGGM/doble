@@ -11,9 +11,10 @@ def _base() -> Path:
 
 def dir_modelos() -> Path:
     """Modelos compartidos por todas las voces: ContentVec y RMVPE."""
-    return Path(os.environ.get("DOBLE_MODELOS") or _base() / "modelos")
+    return _base() / "modelos"
 
 
 def dir_voces() -> Path:
-    """Biblioteca de voces: un .onnx por personaje (FR-39)."""
-    return Path(os.environ.get("DOBLE_VOCES") or _base() / "voces")
+    """Biblioteca de voces: un .onnx por personaje (FR-39). Es la misma
+    carpeta que lista el plugin (IdentityController::getVoicesDirectory)."""
+    return _base() / "voces"

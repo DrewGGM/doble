@@ -132,20 +132,33 @@ def _local(modelos, fija, ventana, salida):
     return vc
 
 
+BORDE_MEL = 4
+
+
 @pytest.mark.parametrize("fija", [False, True])
 def test_la_cache_de_f0_da_lo_mismo_que_recalcular_la_ventana(modelos_locales, fija):
     """Con un RMVPE que mira cada trama por separado, la cola + cache tiene
-    que reproducir el F0 de la ventana entera: cualquier error de indices
-    entre tramas absolutas y de la ventana se ve aqui."""
+    que reproducir el F0 de la ventana entera, trama a trama: la salida solo
+    usa las ultimas, asi que se compara el F0 que llega a la voz, salvo las
+    primeras BORDE_MEL tramas."""
     trozo, salida, ventana = 3840, 4800, 52800
     voz = ruido_de_voz(3.0, 48000, semilla=4)
     entrada = np.concatenate([np.zeros(ventana, np.float32), voz])
     con, sin = _local(modelos_locales, fija, ventana, salida), _local(
         modelos_locales, fija, ventana, salida)
+    f0 = {}
+    for vc in (con, sin):
+        def capturar(*args, vc=vc, original=vc._f0):
+            f0[vc] = original(*args)
+            return f0[vc]
+        vc._f0 = capturar
     fines = range(ventana + trozo, len(entrada) + 1, trozo)
     for fin in fines:
         a = con.convert(entrada[fin - ventana:fin], salida, end_position=fin)
         b = sin.convert(entrada[fin - ventana:fin], salida)
+        # Las primeras tramas de una ventana recalculada ven el relleno del
+        # STFT del mel; las de la cache se calcularon con su audio real.
+        assert np.allclose(f0[con][BORDE_MEL:], f0[sin][BORDE_MEL:], rtol=1e-4), fin
         assert np.allclose(a, b, rtol=1e-4), fin
     assert con._ej_rmvpe.llamadas == 1                      # solo la primera
     assert con._ej_rmvpe_cola.llamadas == len(fines) - 1

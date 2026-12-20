@@ -158,6 +158,8 @@ def main(argv=None) -> int:
     if args.que == "voz":
         if not args.pth or not args.nombre:
             parser.error("voz necesita el .pth y --nombre")
+        if Path(args.nombre).name != args.nombre or args.nombre == "..":
+            parser.error("--nombre es un nombre, no una ruta: la voz va a la biblioteca")
         exportar_voz(cargar_voz(args.pth), args.voces / f"{args.nombre}.onnx")
     return 0
 
