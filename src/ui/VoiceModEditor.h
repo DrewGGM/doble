@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IdentityPanel.h"
+#include "PresetBar.h"
 #include "SpectrumView.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -11,9 +12,9 @@ class VoiceModProcessor;
 
 /**
     La ventana: el panel del Modo Identidad arriba, el laboratorio en medio
-    (SpectrumView y sus controles), los seis controles del Modo Cuerpo
-    debajo, el botón de pánico (también con Esc) y el aviso de fallo del
-    limitador o de entrada saturada.
+    (SpectrumView y sus controles), los presets y los seis controles del Modo
+    Cuerpo debajo, y al pie el botón de pánico (también con Esc), el aviso de
+    fallo del limitador o de entrada saturada y la carga de processBlock.
 */
 class VoiceModEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -51,11 +52,16 @@ private:
     juce::ComboBox fftSizeBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> fftSizeAttachment;
 
+    PresetBar presetBar;
+
     juce::TextButton panicButton { "PANICO" };
     std::unique_ptr<ButtonAttachment> panicAttachment;
 
     // Invisible salvo que haya algo que avisar; al pulsarlo se borra el aviso.
     juce::TextButton failureButton;
+
+    // Carga de processBlock frente a su presupuesto y xruns (FR-28).
+    juce::Label loadLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoiceModEditor)
 };

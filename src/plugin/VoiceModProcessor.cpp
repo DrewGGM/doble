@@ -1,6 +1,8 @@
 #include "VoiceModProcessor.h"
 #include "ui/VoiceModEditor.h"
 
+#include <chrono>
+
 namespace mv
 {
 VoiceModProcessor::VoiceModProcessor()
@@ -93,6 +95,7 @@ void VoiceModProcessor::process (juce::AudioBuffer<float>& buffer,
     // Denormales: sin esto, las colas que decaen hacia cero pueden costar
     // un orden de magnitud más de CPU en x86.
     juce::ScopedNoDenormals noDenormals;
+    const auto started = std::chrono::steady_clock::now();
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -106,6 +109,9 @@ void VoiceModProcessor::process (juce::AudioBuffer<float>& buffer,
 
     for (int ch = 1; ch < numChannels; ++ch)
         buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
+
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - started;
+    loadMeter.record (elapsed.count(), numSamples, identity.getSampleRate());
 }
 
 juce::AudioProcessorEditor* VoiceModProcessor::createEditor() { return new VoiceModEditor (*this); }

@@ -78,6 +78,7 @@ src/
     BodyMode.h/.cpp             el Modo Cuerpo: fuente / filtro por trama
     SpectrumFifo.h              tramas de análisis del audio a la UI (juce::AbstractFifo)
     EngineParameters.h          POD con los valores del bloque (snapshot)
+    LoadMeter.h                 carga de processBlock y xruns, para la UI (FR-28)
   neural/                     ← Modo Identidad, lado C++
     IdentityStream.h/.cpp       lado de tiempo real: anillo de entrada, ranuras, costuras
     ChunkWorker.h/.cpp          arma cada ventana, la convierte y publica el resultado
@@ -88,10 +89,12 @@ src/
     VoiceModProcessor.h/.cpp    juce::AudioProcessor: APVTS, prepareToPlay, processBlock
     ParameterLayout.h/.cpp      definición única de parámetros  ← el "contrato de API"
     IdentityController.h/.cpp   hilo de mensajes: modo, voz, chunk, trama y latencia
+    PresetLibrary.h/.cpp        presets JSON y los cinco de fábrica (FR-29, FR-30)
   ui/
     VoiceModEditor.h/.cpp       la ventana, los controles y el pánico
     IdentityPanel.h/.cpp        voces, tono previo, chunk y medidores del Modo Identidad
     SpectrumView.h/.cpp         consume el AbstractFifo que llena el hilo de audio
+    PresetBar.h/.cpp            selector de presets, guardar y la descripción acústica
 tests/                          Catch2 sin dispositivo de audio, más RtRules.cmake (§4.1)
 
 doble-infer/                    ← Modo Identidad, lado Python (ADR-007)
@@ -204,6 +207,7 @@ En ausencia de una API de red, los dos contratos reales son:
 | [ADR-009](02-ADRs.md) | Troceado, plazos y puente del Modo Identidad |
 | [ADR-010](02-ADRs.md) | El Modo Cuerpo: envolvente, F0, tono y laboratorio |
 | [ADR-011](02-ADRs.md) | El carácter: aliento y micro-variación |
+| [ADR-012](02-ADRs.md) | Presets y medidor de carga |
 
 ### 3.8 Lo que deliberadamente NO se construye todavía
 
@@ -301,9 +305,11 @@ No hay Prometheus ni trazas distribuidas. El equivalente honesto:
 - **SLI:** tiempo de `processBlock` en µs frente a su presupuesto (`blockSize / sampleRate`).
 - **SLO:** `processBlock` por debajo del 70 % del presupuesto en el percentil 99.
 - **Error budget:** si supera el 70 % se marca en ámbar en la UI; por encima del 100 % es un xrun,
-  y se cuenta. Objetivo: cero xruns por hora (`FR-28`).
-- **Logging:** existe, pero el hilo de audio sólo empuja eventos a un FIFO; el hilo de UI lo drena
-  y escribe.
+  y se cuenta. Objetivo: cero xruns por hora (`FR-28`). La UI muestra el bloque más caro de cada
+  décima de segundo (`LoadMeter`); el p99 lo mide el test oculto `[perf]` (ADR-012).
+- **Logging:** no hay registro a disco (§4.3: nada se escribe sin pulsar "grabar"). Los eventos
+  del audio —fallo del limitador, entrada saturada, xruns, chunks perdidos— llegan a la UI como
+  indicadores atómicos y se ven en la ventana (ADR-004, enmienda; ADR-012).
 
 ### 4.6 CI/CD
 
@@ -628,8 +634,15 @@ y xruns (FR-28). Diseño del carácter en ADR-011.
 - [x] Los diales vuelven a estar activos, y un estado guardado antes de M6 carga con su aliento y su
       micro-variación y suena distinto que sin ellos (test); uno del layout 1 carga con lo nuevo por
       defecto.
-- [ ] Presets JSON y los cinco de fábrica (FR-29, FR-30).
-- [ ] Medidores de carga de `processBlock` y xruns (FR-28).
+- [x] Presets JSON en `%APPDATA%/Doble/presets` y cinco de fábrica con su descripción acústica
+      (FR-29, FR-30): selector, guardar y la descripción del elegido en la ventana. Tests: los de
+      fábrica son cinco, del Modo Cuerpo y se describen; un preset pone sus valores y lo que no
+      trae en su valor por defecto; va a JSON y vuelve igual a otra instancia sin el pánico; uno
+      roto, de otra versión o con valores raros no rompe nada. Guardar con el diálogo de archivos
+      se probó una vez a mano en la ventana (el JSON salió con los doce parámetros).
+- [x] Medidor de carga (FR-28): el bloque más caro de cada décima de segundo, en % del presupuesto
+      y en µs, ámbar por encima del 70 %, y la cuenta de xruns. Tests del medidor y de que
+      `processBlock` lo alimenta.
 - [ ] Cuánto aliento y cuánta micro-variación suenan naturales — **pendiente de verificación
       manual** (oído; las preguntas están en `dsp-notes.md`, M6).
 

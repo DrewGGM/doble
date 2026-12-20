@@ -13,6 +13,7 @@
 | ADR-009 | Troceado, plazos y puente del Modo Identidad | Aceptada | 2026-12-20 |
 | ADR-010 | El Modo Cuerpo: envolvente, F0, tono y laboratorio | Aceptada | 2026-12-20 |
 | ADR-011 | El carácter: aliento y micro-variación | Aceptada | 2026-12-20 |
+| ADR-012 | Presets y medidor de carga | Aceptada | 2026-12-20 |
 
 ---
 
@@ -627,3 +628,48 @@ son puntos de partida para el oído, no medidas de una voz.
 3. **Jitter ciclo a ciclo** (el *jitter* de la fonética, por periodo glotal). El tono se mueve por
    trama, cada 5.3 ms con N = 1024: no hay resolución para seguir periodos, y FR-16 pide baja
    frecuencia.
+
+---
+
+## ADR-012: Presets y medidor de carga
+
+### Contexto
+FR-29 y FR-30 piden presets JSON y cinco de fábrica que expliquen lo que hacen; FR-28 y §4.5, la
+carga de `processBlock` frente a su presupuesto y los xruns. El estado del host (APVTS) ya guarda
+todo; faltaba decidir qué es un preset y cómo se mide sin tocar el hilo de audio.
+
+### Decisión
+- **Un preset define el sonido entero:** trae el valor de cada parámetro por su `parameterID`, y
+  al cargarlo lo que no trae va a su valor por defecto. Así un preset viejo sigue cargando cuando
+  aparecen parámetros nuevos (§3.6) y siempre suena igual, sea cual sea el estado de antes. Un ID
+  que ya no existe se ignora, un valor fuera de rango se acota y uno que no es número se descarta.
+- **El pánico nunca viaja** en un preset, ni al guardar ni al cargar.
+- **Formato** `{ "version": 1, "name", "description", "parameters": { id: valor } }`; un archivo
+  de otra versión o que no es un objeto no carga. Se aplican desde el hilo de mensajes con gesto,
+  como un usuario, y el host los ve.
+- **Los cinco de fábrica son del Modo Cuerpo** (lo dicen explícitamente: el modo por defecto es
+  Identidad) y cada uno enseña una cosa: Gigante, Pequeño, Otro cuerpo (sólo el filtro), Ardilla
+  (tono y formantes juntos, lo que se evita) y Susurro.
+- **Medidor:** `processBlock` mide su propio tiempo con `steady_clock` y lo apunta en `LoadMeter`,
+  que guarda con atómicos relajados el pico desde la última lectura de la UI (en fracción del
+  presupuesto y en µs) y cuenta los bloques por encima del 100 %. La UI lo lee 10 veces por
+  segundo: ve el peor bloque de cada décima, que es lo que avisa de un corte.
+- **Sin registro a disco.** §4.5 preveía un FIFO de eventos que la UI escribiera; §4.3 prohíbe
+  escribir nada sin pulsar "grabar". Ganó la privacidad: los eventos se quedan en indicadores
+  atómicos visibles en la ventana.
+
+### Consecuencias
+**Positivas:** presets y estado del host comparten contrato y prueba; el medidor no añade nada al
+hilo de audio más que dos lecturas del reloj y tres atómicos.
+
+**Negativas:** la UI no muestra el p99 del SLO sino el pico (más pesimista); el p99 lo mide el test
+oculto `[perf]`. Un xrun aquí es un bloque que tardó más que su duración: los cortes que provoca
+el driver por otras causas no los ve el plugin.
+
+### Alternativas consideradas
+1. **Presets parciales** (sólo lo que traen, el resto se queda). Más cómodo para combinar, pero un
+   preset sonaría distinto según lo que hubiera antes.
+2. **Histograma en el hilo de audio para el p99.** Posible sin asignar, pero añade estado y una
+   lectura que no cambia ninguna decisión en vivo.
+3. **Programas del host** (`getNumPrograms`). Los hosts los tratan de forma desigual y el
+   standalone no los enseña; el selector propio funciona igual en los dos.

@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "ProcessorFixture.h"
+#include "plugin/PresetLibrary.h"
 
 #include <cmath>
 #include <vector>
@@ -127,4 +128,89 @@ TEST_CASE ("Un estado del layout 1 carga con lo nuevo por defecto", "[plugin][co
     CHECK_THAT (f.get (ParamID::cepstralOrder), Catch::Matchers::WithinAbs (60.0f, 1.0e-4f));
     CHECK (f.get (ParamID::phaseLocking) == 1.0f);
     CHECK (f.get (ParamID::fftSize) == 0.0f);
+}
+
+// ═════════════════════════════════════════════════════════════════════
+// Presets en JSON (FR-29) y los cinco de fábrica (FR-30).
+// ═════════════════════════════════════════════════════════════════════
+TEST_CASE ("Los cinco presets de fabrica dicen lo que hacen y son del Modo Cuerpo",
+           "[plugin][presets][m6]")
+{
+    const auto& presets = Preset::factory();
+    REQUIRE (presets.size() == 5);
+    for (const auto& preset : presets)
+    {
+        INFO (preset.name);
+        CHECK (preset.name.isNotEmpty());
+        CHECK (preset.description.length() > 40);
+        CHECK (preset.values.at (ParamID::mode) == 0.0f);
+    }
+}
+
+TEST_CASE ("Un preset pone sus valores y lo que no trae en su valor por defecto",
+           "[plugin][presets][m6]")
+{
+    ProcessorFixture f;
+    f.set (ParamID::breath, 60.0f);
+    f.set (ParamID::fftSize, 1.0f);
+
+    const auto& otherBody = Preset::factory()[2];
+    REQUIRE (otherBody.values.size() == 2);
+    otherBody.applyTo (f.processor->apvts);
+
+    CHECK_THAT (f.get (ParamID::formantShift), Catch::Matchers::WithinAbs (-3.0f, 1.0e-4f));
+    CHECK (f.get (ParamID::mode) == 0.0f);
+    CHECK (f.get (ParamID::breath) == 0.0f);
+    CHECK (f.get (ParamID::fftSize) == 0.0f);
+    CHECK (f.get (ParamID::dryWet) == 100.0f);
+}
+
+TEST_CASE ("Un preset va a JSON y vuelve igual a otra instancia", "[plugin][presets][m6]")
+{
+    ProcessorFixture source;
+    source.set (ParamID::pitchShift, -4.5f);
+    source.set (ParamID::breath, 35.0f);
+    source.set (ParamID::jitter, 60.0f);
+    source.set (ParamID::cepstralOrder, 42.0f);
+    source.set (ParamID::panic, 1.0f);
+
+    const auto json =
+        Preset::capture (source.processor->apvts, "Mi voz", juce::String::fromUTF8 ("Más aire"))
+            .toJson();
+    const auto loaded = Preset::fromJson (json);
+    REQUIRE (loaded.has_value());
+    CHECK (loaded->name == "Mi voz");
+    CHECK (loaded->description == juce::String::fromUTF8 ("Más aire"));
+    CHECK (loaded->values.count (ParamID::panic) == 0);
+
+    ProcessorFixture target;
+    loaded->applyTo (target.processor->apvts);
+    for (const auto* id : { ParamID::pitchShift, ParamID::breath, ParamID::jitter,
+                            ParamID::cepstralOrder, ParamID::mode, ParamID::outputGain })
+    {
+        INFO (id);
+        CHECK_THAT (target.get (id), Catch::Matchers::WithinAbs (source.get (id), 1.0e-4f));
+    }
+    CHECK (target.get (ParamID::panic) == 0.0f);
+}
+
+// Un preset es un archivo que puede venir de cualquier parte: lo que no es
+// un preset de Doble no carga, y lo que trae de más o fuera de rango no
+// rompe nada.
+TEST_CASE ("Un preset ajeno o roto no se carga y uno raro no rompe nada", "[plugin][presets][m6]")
+{
+    CHECK_FALSE (Preset::fromJson ("no es json").has_value());
+    CHECK_FALSE (Preset::fromJson ("[1, 2]").has_value());
+    CHECK_FALSE (Preset::fromJson (R"({"version": 2, "parameters": {}})").has_value());
+    CHECK_FALSE (Preset::fromJson (R"({"version": 1, "parameters": 3})").has_value());
+
+    const auto odd = Preset::fromJson (R"({"version": 1, "name": "raro", "parameters": {
+        "pitchShift": 99, "formantShift": "mucho", "noExiste": 5, "panic": 1}})");
+    REQUIRE (odd.has_value());
+
+    ProcessorFixture f;
+    odd->applyTo (f.processor->apvts);
+    CHECK (f.get (ParamID::pitchShift) == 12.0f);
+    CHECK (f.get (ParamID::formantShift) == 0.0f);
+    CHECK (f.get (ParamID::panic) == 0.0f);
 }

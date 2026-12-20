@@ -5,6 +5,7 @@
 
 #include "IdentityController.h"
 #include "ParameterLayout.h"
+#include "engine/LoadMeter.h"
 #include "engine/VoiceEngine.h"
 
 namespace mv
@@ -57,6 +58,9 @@ public:
     /** Voces, puente y estado del Modo Identidad, para la UI. */
     IdentityController& getIdentity() noexcept { return identity; }
 
+    /** Carga de processBlock y xruns (FR-28), para la UI. */
+    LoadMeter& getLoadMeter() noexcept { return loadMeter; }
+
 private:
     /** Lee los atómicos y devuelve el snapshot del bloque (ADR-004).
         Seguro para el hilo de audio: sólo lecturas atómicas y aritmética. */
@@ -66,6 +70,7 @@ private:
     void process (juce::AudioBuffer<float>& buffer, const EngineParameters& params) noexcept;
 
     VoiceEngine engine;
+    LoadMeter loadMeter;
 
     // Punteros cacheados EN EL CONSTRUCTOR. Buscar un parámetro por cadena
     // dentro de processBlock sería una violación de tiempo real: recorre un

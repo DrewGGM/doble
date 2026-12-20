@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido — 2026-12-20 · M6, presets y medidor de carga
+- Presets JSON en `%APPDATA%/Doble/presets` y cinco de fábrica (Gigante, Pequeño, Otro cuerpo,
+  Ardilla, Susurro), cada uno con lo que hace acústicamente a la vista. Un preset define el sonido
+  entero: lo que no trae va a su valor por defecto, y el pánico nunca viaja (ADR-012).
+- Medidor de carga al pie de la ventana: el bloque más caro de cada décima de segundo, en % del
+  presupuesto y en µs, ámbar por encima del 70 %, y la cuenta de xruns (FR-28).
+
 ### Añadido — 2026-12-20 · M6, el aliento y la micro-variación
 - `BreathNoise`: aliento como ruido de fase al azar en el residuo, conformado por la envolvente
   desplazada, con mezcla de igual potencia. Al 100 % es un susurro con el mismo nivel y la misma

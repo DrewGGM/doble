@@ -62,6 +62,24 @@ TEST_CASE ("processBlock no asigna memoria", "[plugin][rt-safety]")
     }
 }
 
+// FR-28: cada processBlock apunta lo que tardó; la UI lo lee y lo pone a 0.
+TEST_CASE ("processBlock apunta su carga para la UI", "[plugin][meter]")
+{
+    ProcessorFixture f;
+    f.processor->prepareToPlay (kSampleRate, kBlockSize);
+
+    juce::AudioBuffer<float> buffer (1, kBlockSize);
+    juce::MidiBuffer midi;
+    int phase = 0;
+    for (int block = 0; block < 10; ++block)
+    {
+        fillSine (buffer, 0.3f, phase);
+        f.processor->processBlock (buffer, midi);
+    }
+    CHECK (f.processor->getLoadMeter().takePeak().micros > 0.0f);
+    CHECK (f.processor->getLoadMeter().takePeak().micros == 0.0f);
+}
+
 // §4.1: ScopedNoDenormals al entrar en processBlock. Con FTZ/DAZ activos, una
 // entrada subnormal cuenta como cero en cuanto pasa por una operación; sin
 // ellos, la salida seguiría siendo subnormal.

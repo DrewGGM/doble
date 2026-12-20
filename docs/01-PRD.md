@@ -211,7 +211,7 @@ RNNoise *(sólo tiene sentido si el micro resulta ser el cuello de botella)* · 
   al del modelo mejora la calidad del resultado.
 
 **Persistencia**
-- `FR-29:` Guardar y cargar presets como JSON en `%APPDATA%/ModuladorVoz/presets`.
+- `FR-29:` Guardar y cargar presets como JSON en `%APPDATA%/Doble/presets` (era `ModuladorVoz` antes de renombrar el proyecto).
 - `FR-30:` Cinco presets de fábrica, cada uno con una descripción de **qué hace acústicamente**, no sólo un nombre.
 - `FR-31:` El plugin serializa su estado completo en `getStateInformation` / `setStateInformation`.
 

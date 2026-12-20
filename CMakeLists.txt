@@ -109,9 +109,11 @@ set(MV_PLUGIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/VoiceModProcessor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/ParameterLayout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/IdentityController.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/PresetLibrary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/VoiceModEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/IdentityPanel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/SpectrumView.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/SpectrumView.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/PresetBar.cpp)
 
 if(MV_BUILD_PLUGIN)
     juce_add_plugin(ModuladorVoz

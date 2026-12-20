@@ -53,8 +53,8 @@ Diseño completo: **[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md)**.
 **Modo Identidad** (N0, M1, M2, N1 a N4) y **Modo Cuerpo** (M3, M4 y M5) cerrados en lo que se
 puede verificar sin oído ni hardware: cada casilla del blueprint §6 cita su test o su medida, y
 las medidas están en [`docs/dsp-notes.md`](docs/dsp-notes.md). M0 compila; el ruteo con cable
-virtual es manual. De M6 están el aliento y la micro-variación; faltan los presets y los medidores
-de carga.
+virtual es manual. M6 (aliento, micro-variación, presets y medidor de carga) también está cerrado
+en lo que no depende del oído.
 
 **Pendiente de verificación manual**, porque depende del oído o de hardware que la CI no tiene:
 
@@ -75,10 +75,11 @@ de carga.
 | `SpectralEnvelope`, `PitchDetector` | Envolvente cepstral (orden 60, ajustable), F1–F3, F0 por McLeod |
 | `PhaseVocoder`, `BodyMode` | Tono sobre el residuo con bloqueo de fase, formantes por su lado (tests 3 y 4) |
 | `BreathNoise`, `PitchJitter` | Aliento conformado por la envolvente, hasta el susurro; micro-variación lenta del F0 a ±2 % |
+| `PresetLibrary`, `LoadMeter` | Presets JSON en `%APPDATA%/Doble/presets` y cinco de fábrica; carga de `processBlock` y xruns |
 | `IdentityStream`, `ChunkWorker` | Troceado con contexto, plazo por chunk, costuras con fundido, caída a seco |
 | `InferenceBridge`, `SharedMemoryChannel` | Memoria compartida con `doble-infer`, proceso hijo vigilado y reiniciado |
 | `doble-infer` (Python) | ContentVec + RMVPE + RVC v2 en ONNX sobre la RTX 5060; descarga y exportación |
-| UI | Modo, voz, tono previo, chunk, medidores, espectro con envolvente, F1–F3 y F0, orden cepstral, bloqueo de fase y trama |
+| UI | Modo, voz, tono previo, chunk, medidores, espectro con envolvente, F1–F3 y F0, orden cepstral, bloqueo de fase, trama, presets y carga de `processBlock` |
 
 ## Empezar
 

@@ -13,12 +13,13 @@ const juce::Colour kFilter { 0xff2a6a88 };
 const juce::Colour kInk { 0xff191627 };
 const juce::Colour kGround { 0xfff6f4f9 };
 const juce::Colour kAlarm { 0xffa3282e };
+const juce::Colour kWarning { 0xffb06f00 };
 
 constexpr int kIndicatorRefreshHz = 10;
 
 // Geometría de la ventana, en píxeles.
 constexpr int kWidth = 760;
-constexpr int kHeight = 720;
+constexpr int kHeight = 772;
 constexpr int kIdentityHeight = 6 * 32;
 constexpr int kSpectrumHeight = 180;
 constexpr int kLabRowHeight = 28;
@@ -37,6 +38,8 @@ constexpr int kTextWidth = 520;
 constexpr int kFooterHeight = 32;
 constexpr int kFooterGap = 12;
 constexpr int kPanicWidth = 110;
+constexpr int kLoadWidth = 240;
+constexpr int kPresetRowHeight = 44;
 constexpr int kSliderLabelHeight = 20;
 constexpr int kValueBoxWidth = 72;
 constexpr int kValueBoxHeight = 18;
@@ -49,10 +52,12 @@ VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     : juce::AudioProcessorEditor (&p),
       processor (p),
       identityPanel (p),
-      spectrumView (p)
+      spectrumView (p),
+      presetBar (p.apvts)
 {
     addAndMakeVisible (identityPanel);
     addAndMakeVisible (spectrumView);
+    addAndMakeVisible (presetBar);
 
     setUpSlider (pitch, "Tono", ParamID::pitchShift);
     setUpSlider (formant, "Formantes", ParamID::formantShift);
@@ -112,6 +117,12 @@ VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     };
     addChildComponent (failureButton);
 
+    loadLabel.setJustificationType (juce::Justification::centredRight);
+    loadLabel.setTooltip (
+        "Lo que tarda el bloque mas caro frente a lo que dura. Por encima del 70 % se pone ambar; "
+        "por encima del 100 % es un corte (xrun) y se cuenta");
+    addAndMakeVisible (loadLabel);
+
     setWantsKeyboardFocus (true);
     setSize (kWidth, kHeight);
     startTimerHz (kIndicatorRefreshHz);
@@ -145,6 +156,17 @@ void VoiceModEditor::timerCallback()
     failureButton.setVisible (warning.isNotEmpty());
     if (warning.isNotEmpty())
         failureButton.setButtonText (warning + "(clic para borrar)");
+
+    auto& meter = processor.getLoadMeter();
+    const auto peak = meter.takePeak();
+    const auto xruns = meter.getXruns();
+    loadLabel.setText ("Carga " + juce::String (juce::roundToInt (100.0f * peak.load)) + " % ("
+                           + juce::String (juce::roundToInt (peak.micros))
+                           + juce::String::fromUTF8 (" µs)  xruns ") + juce::String (xruns),
+                       juce::dontSendNotification);
+    loadLabel.setColour (juce::Label::textColourId, xruns > 0                             ? kAlarm
+                                                    : peak.load > LoadMeter::kWarningLoad ? kWarning
+                                                                                          : kInk);
 }
 
 void VoiceModEditor::setUpSlider (LabelledSlider& s, const juce::String& text, const char* paramID)
@@ -186,6 +208,7 @@ void VoiceModEditor::resized()
 
     auto bottom = area.removeFromBottom (kFooterHeight);
     panicButton.setBounds (bottom.removeFromLeft (kPanicWidth));
+    loadLabel.setBounds (bottom.removeFromRight (kLoadWidth));
     failureButton.setBounds (bottom.reduced (8, 0));
 
     area.removeFromBottom (kFooterGap);
@@ -202,6 +225,9 @@ void VoiceModEditor::resized()
     cepstralOrder.label.setBounds (lab.removeFromLeft (kLabLabelWidth));
     cepstralOrder.slider.setBounds (lab);
     area.removeFromTop (kSectionGap);
+
+    presetBar.setBounds (area.removeFromTop (kPresetRowHeight));
+    area.removeFromTop (kLabGap);
 
     const std::array<LabelledSlider*, 6> all { &pitch, &formant, &breath, &jitter, &dryWet, &gain };
     const int columnWidth = area.getWidth() / static_cast<int> (all.size());

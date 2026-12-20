@@ -19,6 +19,7 @@ set(MV_CORE_TEST_SOURCES
     PhaseVocoderTests.cpp
     BreathNoiseTests.cpp
     PitchJitterTests.cpp
+    LoadMeterTests.cpp
     VoiceEngineTests.cpp
     BodyModeTests.cpp
     IdentityStreamTests.cpp
