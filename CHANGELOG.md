@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido — 2026-12-20 · M6, el aliento y la micro-variación
+- `BreathNoise`: aliento como ruido de fase al azar en el residuo, conformado por la envolvente
+  desplazada, con mezcla de igual potencia. Al 100 % es un susurro con el mismo nivel y la misma
+  vocal (ADR-011).
+- `PitchJitter`: micro-variación del F0 por ruido lento (un punto cada 125 ms, unido por coseno),
+  hasta ±2 %.
+- Los diales de aliento y micro-variación vuelven a estar activos. Test de que un estado guardado
+  antes de M6 sigue cargando y ahora suena con ellos.
+
 ### Añadido — 2026-12-20 · M5, las formantes independientes
 - `formantShift` actúa: la envolvente se reescala por su lado y multiplica al residuo desplazado.
   Test 4 del blueprint en verde con N = 1024 y 2048.

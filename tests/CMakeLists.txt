@@ -17,6 +17,8 @@ set(MV_CORE_TEST_SOURCES
     SpectralEnvelopeTests.cpp
     PitchDetectorTests.cpp
     PhaseVocoderTests.cpp
+    BreathNoiseTests.cpp
+    PitchJitterTests.cpp
     VoiceEngineTests.cpp
     BodyModeTests.cpp
     IdentityStreamTests.cpp
@@ -46,7 +48,8 @@ add_test(NAME rt_rules
 if(MV_BUILD_PLUGIN)
     set(MV_PLUGIN_TEST_SOURCES
         RtSafetyGlobals.cpp
-        PluginTests.cpp)
+        PluginTests.cpp
+        PresetTests.cpp)
 
     add_executable(mv_plugin_tests ${MV_PLUGIN_TEST_SOURCES} ${MV_PLUGIN_SOURCES})
     mv_strict_warnings(${MV_PLUGIN_TEST_SOURCES} ${MV_PLUGIN_SOURCES})

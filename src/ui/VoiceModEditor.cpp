@@ -87,14 +87,9 @@ VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     pitch.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
     breath.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
     jitter.slider.setColour (juce::Slider::rotarySliderFillColourId, kSource);
-
-    // Aliento y micro-variación (FR-15, FR-16) son de M6: sus parámetros
-    // existen para que los presets no cambien, pero aún no hacen nada.
-    for (auto* pending : { &breath, &jitter })
-    {
-        pending->slider.setEnabled (false);
-        pending->slider.setTooltip ("Llega en M6: hoy no cambia la voz");
-    }
+    breath.slider.setTooltip ("Aire que pasa sin hacer vibrar las cuerdas: al 100 % es un susurro");
+    jitter.slider.setTooltip (
+        "El F0 se pasea despacio, hasta un 2 %: una voz viva nunca esta quieta");
     formant.slider.setColour (juce::Slider::rotarySliderFillColourId, kFilter);
 
     // El pánico es un parámetro booleano: sin clickingTogglesState el

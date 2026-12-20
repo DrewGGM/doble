@@ -69,6 +69,9 @@ src/
     SpectralEnvelope.h/.cpp     cepstrum: estimar envolvente, reescalarla y buscar F1-F3
     PhaseVocoder.h/.cpp         avance de fase, desplazamiento de picos, bloqueo de fase
     PitchDetector.h/.cpp        F0 por autocorrelación normalizada (McLeod)
+    BreathNoise.h/.cpp          aliento: ruido de fase al azar en el residuo
+    PitchJitter.h/.cpp          micro-variación: ruido lento sobre la razón de tono
+    Xorshift.h                  ruido repetible, sin estado global
     SafetyLimiter.h/.cpp        scrub de NaN/Inf + limitador de picos  ← criticidad ALTA
   engine/
     VoiceEngine.h/.cpp          orquesta la cadena, posee todos los buffers preasignados
@@ -129,10 +132,10 @@ processBlock(buffer)
  │    spectrum  = fft.forward(frame)
  │    env       = SpectralEnvelope::estimate(|spectrum|, orden)     // formantes  ← FILTRO
  │    residual  = |spectrum| / max(env, eps)                        // excitación ← FUENTE
- │    f0        = PitchDetector::estimate(frame)                    // solo UI + jitter
- │    residual' = PhaseVocoder::shift(residual, fases, pitchRatio · jitterMod)
+ │    f0        = PitchDetector::estimate(frame)                    // sólo para la UI
+ │    residual' = PhaseVocoder::shift(residual, fases, pitchRatio · PitchJitter)
  │    env'      = SpectralEnvelope::warp(env, formantRatio)
- │    residual" = aliento(residual', breath, env')                   // M6, sin hacer
+ │    residual" = BreathNoise(residual', breath, env')
  │    spectrum' = (env' · residual") · e^{jφ'}
  │    out       = ifft(spectrum') · hann
  │    outputFifo.overlapAdd(out, H)
@@ -199,6 +202,8 @@ En ausencia de una API de red, los dos contratos reales son:
 | [ADR-007](02-ADRs.md) | **Inferencia en proceso Python aparte, no dentro del plugin** |
 | [ADR-008](02-ADRs.md) | Baseline de calidad aplicable con MSVC y JUCE |
 | [ADR-009](02-ADRs.md) | Troceado, plazos y puente del Modo Identidad |
+| [ADR-010](02-ADRs.md) | El Modo Cuerpo: envolvente, F0, tono y laboratorio |
+| [ADR-011](02-ADRs.md) | El carácter: aliento y micro-variación |
 
 ### 3.8 Lo que deliberadamente NO se construye todavía
 
@@ -602,6 +607,31 @@ formantes independientes (M5). Ya no bloquean nada. Dos razones para hacerlos ig
       decidir: con N = 2048 los armónicos de una voz grave se resuelven mejor, pero lo que la
       envolvente no alcanza de un formante agudo se queda en el residuo y no se mueve; con
       F0 = 120 Hz el pico del test 4 cae en 1125 Hz en vez de 1600 (test oculto `[medida]`).
+
+### M6 — Carácter, presets y medidores · 1 semana
+
+Aliento (FR-15) y micro-variación (FR-16), presets JSON (FR-29, FR-30) y los medidores de carga
+y xruns (FR-28). Diseño del carácter en ADR-011.
+
+**Estado (2026-12-20).**
+
+- [x] Aliento: ruido en el residuo, conformado por la envolvente desplazada, con mezcla de igual
+      potencia. Tests: con 0 el residuo sale intacto; la energía que va a sonar se conserva; al
+      100 % el detector no encuentra F0 en más del 90 % de las tramas y la salida conserva el nivel
+      (a menos de 1.5 dB) y el reparto entre graves y agudos (a menos de 6 dB); con poco aliento
+      el F0 se sigue midiendo, y cada vez en menos tramas según sube.
+- [x] Micro-variación: ruido de valores a 8 Hz con media onda de coseno sobre la razón de tono.
+      Tests: en 0 la razón es 1 exacta; nunca pasa de ±2 % por la profundidad y llega a usarla; no
+      salta entre tramas; el 90 % de su energía está por debajo de 4 Hz; un seno de 220 Hz se pasea
+      dentro de ±2 % (más la precisión del detector) y en 0 se queda quieto.
+- [x] Test 6 con los dos encendidos: bloques de 64, 127, 512 y 1024 dan la misma salida (< 1e−5).
+- [x] Los diales vuelven a estar activos, y un estado guardado antes de M6 carga con su aliento y su
+      micro-variación y suena distinto que sin ellos (test); uno del layout 1 carga con lo nuevo por
+      defecto.
+- [ ] Presets JSON y los cinco de fábrica (FR-29, FR-30).
+- [ ] Medidores de carga de `processBlock` y xruns (FR-28).
+- [ ] Cuánto aliento y cuánta micro-variación suenan naturales — **pendiente de verificación
+      manual** (oído; las preguntas están en `dsp-notes.md`, M6).
 
 ### M7 — Cuaderno y cierre · 3 días
 

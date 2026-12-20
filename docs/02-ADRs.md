@@ -12,6 +12,7 @@
 | ADR-008 | Baseline de calidad aplicable con MSVC y JUCE | Aceptada | 2026-12-20 |
 | ADR-009 | Troceado, plazos y puente del Modo Identidad | Aceptada | 2026-12-20 |
 | ADR-010 | El Modo Cuerpo: envolvente, F0, tono y laboratorio | Aceptada | 2026-12-20 |
+| ADR-011 | El carácter: aliento y micro-variación | Aceptada | 2026-12-20 |
 
 ---
 
@@ -579,3 +580,50 @@ N = 1024 apenas se nota; con N = 2048, que resuelve mejor los armónicos, el pic
    phase vocoder de manual. Rechazada por medida: estira también el lóbulo de cada parcial, que
    es como acortar la ventana, y la salida late a la frecuencia de las tramas. Un seno de 220 Hz
    subido una octava medía 63 Hz en el detector, por el batido.
+
+---
+
+## ADR-011: El carácter: aliento y micro-variación
+
+### Contexto
+FR-15 pide aliento conformado por la envolvente, no ruido plano, y FR-16 una micro-variación del F0
+por ruido de baja frecuencia de hasta ±2 %. ADR-002 ya dejaba el sitio (el ruido entra por el
+residuo); quedaban por decidir el ruido, su nivel y su ritmo.
+
+### Decisión
+- **Aliento en el residuo, después del tono y antes de la envolvente desplazada**
+  (`BreathNoise`): cada bin recibe ruido de magnitud 1 y fase al azar; DC y Nyquist, sólo un
+  signo al azar, para seguir siendo reales. Sale conformado por la envolvente que va a sonar, así
+  que el aliento se mueve con las formantes.
+- **Mezcla de igual potencia**, √(1 − a) · voz + √a · ruido, con el ruido escalado para llevar
+  bajo la envolvente la energía de la voz de esa trama: el volumen no cambia con el dial y una
+  trama en silencio no tiene aliento. Al 100 % es un susurro.
+- **Compensación del solape**: la voz de tramas que se solapan se suma en fase y el ruido de cada
+  una, en potencia. Sin compensar, el susurro salía 5.9 dB más flojo que la voz con H = N/4 (la
+  cuenta da 6.0); la amplitud del ruido se multiplica por √(N/H). Medido después: +0.09 dB.
+- **Micro-variación como ruido de valores** (`PitchJitter`): un punto al azar en [−1, 1] cada
+  125 ms (8 Hz) unido al siguiente por media onda de coseno, multiplicando la razón de tono de cada
+  trama por 1 + profundidad · 2 % · valor. Está acotado por construcción, no tiene esquinas y el
+  91 % de su energía cae por debajo de 4 Hz (medido sobre 2¹⁵ tramas).
+- **Ruido propio y repetible** (`Xorshift32`): sin estado global ni llamadas al sistema; se
+  vuelve a sembrar en `reset()`. Como el ruido se genera por trama, el test 6 sigue valiendo con
+  aliento y micro-variación encendidos, y el test 2 con los dos en 0 (salen los bins intactos y la
+  razón 1 exacta).
+- Los dos diales se suavizan trama a trama en 20 ms (FR-18), como el tono y las formantes.
+
+### Consecuencias
+**Positivas:** el aliento y el susurro salen de la misma cadena fuente–filtro, sin un generador
+aparte; los dos controles son deterministas y testeables sin escucharlos.
+
+**Negativas:** el aliento sigue la envolvente media de la trama, no la forma real del ruido de la
+glotis (más fuerte en agudos en una voz soplada de verdad). La cadencia de 8 Hz y el tope de 2 %
+son puntos de partida para el oído, no medidas de una voz.
+
+### Alternativas consideradas
+1. **Ruido blanco en el tiempo, filtrado aparte.** Haría falta un filtro que copiara la envolvente
+   trama a trama; en el residuo esa forma sale gratis (ADR-002).
+2. **Mezcla lineal (1 − a) · voz + a · ruido.** Baja 3 dB a mitad del dial, porque voz y ruido no
+   están correlados.
+3. **Jitter ciclo a ciclo** (el *jitter* de la fonética, por periodo glotal). El tono se mueve por
+   trama, cada 5.3 ms con N = 1024: no hay resolución para seguir periodos, y FR-16 pide baja
+   frecuencia.

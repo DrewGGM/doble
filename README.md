@@ -53,7 +53,8 @@ Diseño completo: **[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md)**.
 **Modo Identidad** (N0, M1, M2, N1 a N4) y **Modo Cuerpo** (M3, M4 y M5) cerrados en lo que se
 puede verificar sin oído ni hardware: cada casilla del blueprint §6 cita su test o su medida, y
 las medidas están en [`docs/dsp-notes.md`](docs/dsp-notes.md). M0 compila; el ruteo con cable
-virtual es manual. Aliento y micro-variación (M6) no están hechos: sus diales salen desactivados.
+virtual es manual. De M6 están el aliento y la micro-variación; faltan los presets y los medidores
+de carga.
 
 **Pendiente de verificación manual**, porque depende del oído o de hardware que la CI no tiene:
 
@@ -64,7 +65,8 @@ virtual es manual. Aliento y micro-variación (M6) no están hechos: sus diales 
 - una sesión real en Discord de al menos 5 minutos sin cortes;
 - ver tu voz en el espectro (los experimentos del cuaderno, M3);
 - cómo suenan el tono y las formantes, el A/B del bloqueo de fase, y si N = 2048 se queda por
-  defecto con tu voz grave (M4, M5).
+  defecto con tu voz grave (M4, M5);
+- cuánto aliento y cuánta micro-variación suenan naturales (M6).
 
 | Componente | Estado |
 |---|---|
@@ -72,6 +74,7 @@ virtual es manual. Aliento y micro-variación (M6) no están hechos: sus diales 
 | `StftEngine`, `SafetyLimiter`, `VoiceEngine` | STFT con reconstrucción < −60 dBFS y N = 1024 o 2048, limitador de −1 dBFS, rampa de 50 ms |
 | `SpectralEnvelope`, `PitchDetector` | Envolvente cepstral (orden 60, ajustable), F1–F3, F0 por McLeod |
 | `PhaseVocoder`, `BodyMode` | Tono sobre el residuo con bloqueo de fase, formantes por su lado (tests 3 y 4) |
+| `BreathNoise`, `PitchJitter` | Aliento conformado por la envolvente, hasta el susurro; micro-variación lenta del F0 a ±2 % |
 | `IdentityStream`, `ChunkWorker` | Troceado con contexto, plazo por chunk, costuras con fundido, caída a seco |
 | `InferenceBridge`, `SharedMemoryChannel` | Memoria compartida con `doble-infer`, proceso hijo vigilado y reiniciado |
 | `doble-infer` (Python) | ContentVec + RMVPE + RVC v2 en ONNX sobre la RTX 5060; descarga y exportación |
@@ -145,7 +148,7 @@ verificado y qué te toca oír:
 3. **N1 a N4** — El Modo Identidad: puente, costuras, voces y afinado.
 4. **M3 a M5** — El Modo Cuerpo: espectro en vivo, tono y formantes. Con el modo en *Cuerpo*,
    haz los experimentos de [`docs/dsp-notes.md`](docs/dsp-notes.md) y anota lo que oyes.
-5. **M6** — Aliento y micro-variación, sin empezar.
+5. **M6** — Aliento y micro-variación, presets y medidores de carga.
 
 Cada hito termina en algo audible el mismo día.
 

@@ -2,8 +2,10 @@
 
 #include "EngineParameters.h"
 #include "SpectrumFifo.h"
+#include "dsp/BreathNoise.h"
 #include "dsp/PhaseVocoder.h"
 #include "dsp/PitchDetector.h"
+#include "dsp/PitchJitter.h"
 #include "dsp/SpectralEnvelope.h"
 #include "dsp/StftEngine.h"
 
@@ -20,13 +22,14 @@ namespace mv
 
         env       = SpectralEnvelope::estimate(|X|)        ← EL FILTRO
         residual  = X / max(env, eps)                      ← LA FUENTE
-        residual' = PhaseVocoder::shift(residual, tono)
+        residual' = PhaseVocoder::shift(residual, tono · micro-variación)
         env'      = SpectralEnvelope::warp(env, formantes)
-        X'        = env' · residual'
+        residual" = BreathNoise(residual', aliento, env')
+        X'        = env' · residual"
 
-    Con tono y formantes en 0 la trama sale igual que entró (test 2). Las dos
-    razones se suavizan trama a trama en unos 20 ms (FR-18), y cada trama de
-    análisis sale además hacia la UI por SpectrumFifo.
+    Con todo en 0 la trama sale igual que entró (test 2). Los cuatro controles
+    se suavizan trama a trama en unos 20 ms (FR-18), y cada trama de análisis
+    sale además hacia la UI por SpectrumFifo.
 */
 class BodyMode
 {
@@ -58,12 +61,16 @@ private:
     std::unique_ptr<SpectralEnvelope> envelope;
     PhaseVocoder vocoder;
     PitchDetector pitchDetector;
+    PitchJitter jitter;
+    BreathNoise breath;
     SpectrumFifo spectrum;
     int order = SpectralEnvelope::kDefaultCepstralOrder; // el del bloque en curso
 
-    // Razones por trama: avanzan una vez por salto, no por muestra.
+    // Controles por trama: avanzan una vez por salto, no por muestra.
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> pitch { 1.0f };
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> formant { 1.0f };
+    juce::SmoothedValue<float> breathAmount;
+    juce::SmoothedValue<float> jitterDepth;
 
     std::vector<float> magnitudes;
     std::vector<float> envelopeIn;

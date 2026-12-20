@@ -72,6 +72,8 @@ set(MV_CORE_SOURCES
     src/dsp/SpectralEnvelope.cpp
     src/dsp/PitchDetector.cpp
     src/dsp/PhaseVocoder.cpp
+    src/dsp/BreathNoise.cpp
+    src/dsp/PitchJitter.cpp
     src/engine/BodyMode.cpp
     src/engine/VoiceEngine.cpp
     src/neural/IdentityStream.cpp

@@ -26,6 +26,7 @@ void BodyMode::prepare (double sampleRate, int fftOrder)
     stft->prepare();
     envelope->prepare();
     vocoder.prepare (stft->getFftSize(), stft->getHopSize());
+    breath.prepare (stft->getFftSize(), stft->getHopSize());
     pitchDetector.prepare (sampleRate);
     // Las razones avanzan una vez por trama, y SmoothedValue redondea los
     // pasos hacia abajo: con N = 2048 los 20 ms serían un solo paso. Se
@@ -33,8 +34,11 @@ void BodyMode::prepare (double sampleRate, int fftOrder)
     const double framesPerSecond = sampleRate / stft->getHopSize();
     const double ramp =
         std::ceil (EngineParameters::kSmoothingSeconds * framesPerSecond) / framesPerSecond;
-    pitch.reset (framesPerSecond, ramp);
-    formant.reset (framesPerSecond, ramp);
+    for (auto* ratio : { &pitch, &formant })
+        ratio->reset (framesPerSecond, ramp);
+    for (auto* amount : { &breathAmount, &jitterDepth })
+        amount->reset (framesPerSecond, ramp);
+    jitter.prepare (framesPerSecond);
 
     const auto numBins = static_cast<size_t> (stft->getNumBins());
     magnitudes.assign (numBins, 0.0f);
@@ -49,8 +53,12 @@ void BodyMode::reset() noexcept
     stft->reset();
     vocoder.reset();
     pitchDetector.reset();
+    jitter.reset();
+    breath.reset();
     pitch.setCurrentAndTargetValue (pitch.getTargetValue());
     formant.setCurrentAndTargetValue (formant.getTargetValue());
+    breathAmount.setCurrentAndTargetValue (breathAmount.getTargetValue());
+    jitterDepth.setCurrentAndTargetValue (jitterDepth.getTargetValue());
 }
 
 void BodyMode::process (float* samples, int numSamples, const EngineParameters& params) noexcept
@@ -58,6 +66,8 @@ void BodyMode::process (float* samples, int numSamples, const EngineParameters& 
     order = params.cepstralOrder;
     pitch.setTargetValue (params.pitchRatio);
     formant.setTargetValue (params.formantRatio);
+    breathAmount.setTargetValue (params.breath);
+    jitterDepth.setTargetValue (params.jitter);
     vocoder.setPhaseLocking (params.phaseLocking);
     pitchDetector.process (samples, numSamples);
     stft->process (samples, numSamples, &BodyMode::processFrame, this);
@@ -82,12 +92,17 @@ void BodyMode::transform (juce::dsp::Complex<float>* bins, int numBins) noexcept
         const auto at = static_cast<size_t> (k);
         residual[at] = bins[k] / std::max (envelopeIn[at], SpectralEnvelope::kMagnitudeFloor);
     }
-    const float pitchRatio = pitch.getNextValue();
+    // La micro-variación también es tono: viaja en la misma razón.
+    const float pitchRatio = pitch.getNextValue() * jitter.next (jitterDepth.getNextValue());
     vocoder.process (residual.data(), numBins, pitchRatio);
 
     // El filtro: la envolvente se reescala por su lado, y por eso tono y
     // formantes son independientes (la tesis, test 4).
     SpectralEnvelope::warp (envelopeIn.data(), envelopeOut.data(), numBins, formant.getNextValue());
+
+    // El aliento entra en la fuente y sale por el filtro ya desplazado: es
+    // aire que pasa por el mismo tracto vocal (FR-15).
+    breath.process (residual.data(), envelopeOut.data(), numBins, breathAmount.getNextValue());
 
     for (int k = 0; k < numBins; ++k)
     {

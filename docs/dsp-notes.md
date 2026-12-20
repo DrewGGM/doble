@@ -238,6 +238,14 @@ presupuesto.
 
 **Observaciones:**
 
+*Medido por los tests (2026-12-20), para contrastar con lo que oigas:* con el aliento al 100 %, una
+voz de 150 Hz deja de tener F0 para el detector en más del 90 % de las tramas, pero conserva el
+nivel (+0.09 dB) y el reparto entre graves y agudos (energía de 4–8 kHz frente a 0.3–2 kHz: −52.5
+dB contra −53.0 de la voz); un ruido plano tendría ahí decenas de dB más. Entre medias, el detector
+encuentra el F0 en el 100, 89, 70 y 17 % de las tramas con el 10, 30, 50 y 70 % de aliento: la voz
+se va volviendo susurro poco a poco. La micro-variación al 100 % pasea un seno de 220 Hz entre
+215.8 y 224.2 Hz (±1.9 %), y en 0 lo deja clavado.
+
 ---
 
 ## Los 6 parámetros, explicados con mis palabras
@@ -262,4 +270,5 @@ la causa raíz, no sólo el síntoma.*
 
 | Síntoma | Causa raíz | Cómo lo encontré |
 |---|---|---|
+| El susurro (aliento al 100 %) salía 5.9 dB más flojo que la voz, aunque cada trama llevaba la misma energía | En el overlap-add la voz de las cuatro tramas que se solapan se suma en fase y el ruido de fase al azar de cada una, en potencia: pierde un factor N/H = 4 (−6 dB). Se compensa con √(N/H) en la amplitud del ruido (ADR-011) | El test de nivel del susurro, comparando el RMS de la salida con aliento y sin él |
 | | | |
