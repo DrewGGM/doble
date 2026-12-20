@@ -21,7 +21,9 @@ C++17 · JUCE 8 · Python + ONNX Runtime · Windows 11 · Standalone + VST3
 > mete ruido a fondo de escala en tus oídos.
 >
 > **Prueba siempre a volumen bajo, con los audífonos fuera de la cabeza, antes de ponértelos.**
-> El limitador de seguridad (`SafetyLimiter`) todavía **no está implementado**.
+> El limitador de seguridad (`SafetyLimiter`) es la última etapa y no se puede desactivar: techo
+> en −1 dBFS, silencio ante NaN/Inf, rampa de entrada de 50 ms y pánico con el botón o con Esc.
+> Aun así, un limitador no sustituye a bajar el volumen.
 
 ---
 
@@ -48,33 +50,22 @@ Diseño completo: **[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md)**.
 
 ## Estado
 
-**N0 — spike neuronal.** Nada funciona todavía, y es deliberado.
-
-Este repositorio es el andamiaje de M1 más los tests de M2 escritos **en rojo**, como exige la
-disciplina de TDD del blueprint (§5): los tests se escriben primero, se ven fallar, y luego se
-implementa hasta verde.
+Hitos cerrados: **N0** (spike neuronal), **M1** (andamiaje) y **M2** (troceado, solape y
+seguridad). M0 compila; su medición de latencia con el cable virtual es manual. Detalle y
+casillas en [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6.
 
 | Componente | Estado |
 |---|---|
-| Build system, CI, plugin, parámetros, UI mínima | **Compila y la CI está verde** (MSVC / VS 18 2026) |
-| `StftEngine` | Stub · tests en rojo · **M2** |
-| `SafetyLimiter` | Stub · tests en rojo · **M2** |
-| `VoiceEngine` | Stub · tests en rojo · **M2** |
-| `SpectralEnvelope` | Sólo interfaz · **M3 / M5** |
-| `PitchDetector` | Sólo interfaz · **M3** |
-| `PhaseVocoder` | Sólo interfaz · **M4** |
-| `BreathGenerator` | Sólo interfaz · **M6** |
-| `InferenceBridge` (Modo Identidad) | Sin escribir · **N1** |
-| `doble-infer` (Python) | Sin escribir · **N1** |
-| `tools/n0-spike/check_gpu.py` | **Listo para ejecutar** — es tu siguiente paso |
+| Build, CI, plugin, parámetros, UI | Compila; CI con formato, clang-tidy, ASan, tests y pluginval nivel 10 |
+| `StftEngine` | Reconstrucción < −60 dBFS, latencia exacta de N, inmune al troceado |
+| `SafetyLimiter` | Techo −1 dBFS, scrub de NaN/Inf, rampa de 50 ms |
+| `VoiceEngine` | Modo Cuerpo por STFT con el seco alineado; mezcla, volumen, bypass del host |
+| `doble-infer` (Python) | Descarga, exportación a ONNX y conversión RVC v2 medida en la RTX 5060 |
+| `SpectralEnvelope`, `PitchDetector`, `PhaseVocoder`, `BreathGenerator` | Sólo interfaz · M3–M6, opcionales |
 
-> **Compila, pero no hace nada todavía.** La CI construye el VST3 y el standalone y ejecuta los
-> 12 tests. Ocho de ellos están rojos por diseño, marcados `[!mayfail]`: TDD escribe el test
-> primero. Al implementar cada componente se quita el tag y el test pasa a proteger de regresiones.
->
-> **Necesitas Visual Studio 2022 o superior** con la carga *Desktop development with C++*. JUCE
-> tiene un `#error "MinGW is not supported"` explícito, así que el MinGW de WinLibs no sirve. Si
-> sólo quieres tocar el núcleo DSP sin instalar VS: `cmake -B build -DMV_BUILD_PLUGIN=OFF`.
+**Necesitas Visual Studio 2022 o superior** con la carga *Desktop development with C++* (o sus
+Build Tools). JUCE tiene un `#error "MinGW is not supported"` explícito. Si sólo quieres tocar el
+núcleo DSP sin VS: `cmake -B build -DMV_BUILD_PLUGIN=OFF`.
 
 ## Empezar
 
@@ -99,8 +90,8 @@ Ejecutar los tests:
 cd build && ctest -C Debug --output-on-failure
 ```
 
-Verás 12/12 en verde, pero ocho de ellos reportan su fallo por dentro — son los `[!mayfail]`.
-Ese es el punto de partida correcto de TDD.
+Hay dos suites: `mv_tests` (núcleo, sin JUCE gráfico) y `mv_plugin_tests` (el `AudioProcessor`
+entero, sin host). Ningún test depende de una tarjeta de sonido ni de la GPU.
 
 ## Cómo trabajar en esto
 

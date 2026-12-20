@@ -84,6 +84,11 @@ Preguntas que este milestone debería dejarte responder:
 
 **Observaciones:**
 
+*Medido por los tests (2026-12-20), para contrastar con lo que oigas:* la reconstrucción con Hann
+periódica y salto N/4 queda por debajo de −60 dBFS con N = 1024 y con N = 2048; un impulso sale
+exactamente N muestras después; y trocear la entrada en bloques de 1 a 4096 muestras no cambia la
+salida en más de 1e−5. La normalización que hace falta es 1 / Σ w² = 1 / 1.5.
+
 **Capturas:** *(antes / después)*
 
 ---

@@ -216,17 +216,21 @@ En este dominio, el equivalente al checklist de seguridad no es OWASP. Son tres 
 
 Todo lo que sigue se verifica en cada revisión, y lo primero está automatizado desde M1.
 
-- [ ] Cero `new` / `delete` / `malloc` en `processBlock` — incluye `std::vector::push_back` y
-      `resize`, `std::string`, y `std::function` con captura grande.
-- [ ] Cero mutex, locks o variables de condición.
-- [ ] Cero E/S de archivo. Cero `DBG()` y cero logging.
-- [ ] Cero excepciones; `noexcept` donde corresponda.
-- [ ] Cero llamadas a la UI o al sistema operativo.
-- [ ] Todo bucle acotado por constantes fijadas en `prepare`.
-- [ ] `juce::ScopedNoDenormals` al entrar en `processBlock`.
-- [ ] Todos los buffers reservados en `prepareToPlay(sampleRate, maxBlockSize)`.
-- [ ] Parámetros vía `std::atomic<float>*` cacheados en el constructor.
-- [ ] Comunicación audio → UI únicamente por `juce::AbstractFifo`.
+- [x] Cero `new` / `delete` / `malloc` en `processBlock` — incluye `std::vector::push_back` y
+      `resize`, `std::string`, y `std::function` con captura grande. *`new` (también el alineado):
+      test automático sobre `processBlock`, `VoiceEngine`, `StftEngine` e `IdentityStream`.
+      `malloc` directo: por revisión, nuestro código no lo llama.*
+- [x] Cero mutex, locks o variables de condición. *Excepción documentada en ADR-008: el `SpinLock`
+      nunca disputado del FFT de JUCE.*
+- [x] Cero E/S de archivo. Cero `DBG()` y cero logging.
+- [x] Cero excepciones; `noexcept` donde corresponda.
+- [x] Cero llamadas a la UI o al sistema operativo.
+- [x] Todo bucle acotado por constantes fijadas en `prepare`.
+- [x] `juce::ScopedNoDenormals` al entrar en `processBlock`.
+- [x] Todos los buffers reservados en `prepareToPlay(sampleRate, maxBlockSize)`.
+- [x] Parámetros vía `std::atomic<float>*` cacheados en el constructor.
+- [x] Comunicación audio → UI únicamente por `juce::AbstractFifo`. *Enmienda de ADR-004: los
+      indicadores escalares viajan por `std::atomic`.*
 
 ### 4.2 Seguridad auditiva — no negociable
 
@@ -384,10 +388,30 @@ passthrough puro. Detalle en [`routing-windows.md`](routing-windows.md).
 > **Puerta M0.** Sin ≤ 35 ms de passthrough puro, ningún modo llega a su presupuesto. Rediseñar,
 > no seguir programando.
 
+**Estado (2026-12-20).**
+
+- [x] Entorno de compilación: MSVC (Build Tools 2022 en local, VS 18 en la CI) compila VST3,
+      standalone y las dos suites.
+- [ ] Ruteo de Windows montado — **pendiente de verificación manual**: en esta máquina no hay
+      VoiceMeeter ni VB-CABLE, y instalarlos es un driver que no se instala sin ti.
+- [ ] Latencia round-trip real — **pendiente de verificación manual** (hace falta el micrófono,
+      los altavoces y el cable). Sustituto objetivo: la latencia algorítmica del Modo Cuerpo es
+      exactamente N = 1024 muestras, verificada por test; `routing-windows.md` explica cómo
+      restarla de la medida.
+
 ### M1 — Andamiaje · 1 semana
 
 Proyecto compilando, APVTS, UI mínima, CI verde, test de RT-safety funcionando.
 **Sale:** tu voz llega a Discord con control de volumen.
+
+**Estado (2026-12-20).**
+
+- [x] Compila, APVTS, UI mínima con pánico (botón y Esc).
+- [x] CI verde: formato (clang-format), clang-tidy, warnings como errores, AddressSanitizer en
+      Debug, tests y pluginval al nivel 10 (ADR-008).
+- [x] RT-safety: la trampa de asignaciones audita `processBlock` entero.
+- [x] Volumen con rampa de 20 ms (FR-18), verificado por test.
+- [ ] Tu voz llega a Discord — **pendiente de verificación manual** (cable virtual y micrófono).
 
 ### M2 — Troceado, solape y seguridad · 1–2 semanas · **compartido por ambos modos**
 
@@ -403,6 +427,17 @@ Aquí está el trabajo que sirve a los dos modos, y por eso no se salta:
 **Sale:** passthrough que va y vuelve por ventanas sin que se note. El problema de coser trozos de
 audio sin artefactos, resuelto a mano — que es exactamente el problema de las costuras del modelo
 neuronal.
+
+**Estado (2026-12-20).**
+
+- [x] T2.1 · Overlap-add con Hann periódica y H = N/4; latencia exacta de N muestras.
+- [x] T2.2 · Test 1: error de reconstrucción < −60 dBFS con N = 1024 y N = 2048.
+- [x] T2.3 · Test 6: bloques de 1 a 4096 y una secuencia aleatoria dan la misma salida (< 1e−5).
+- [x] T2.4 · `SafetyLimiter` con TDD: NaN/Inf silencian el bloque, techo garantizado en −1 dBFS,
+      rampa de 50 ms que viaja con la señal, bandera de fallo visible en la UI.
+- [x] pluginval `--strictness-level 10` en verde.
+- [ ] "Sin que se note" al oído — **pendiente de verificación manual**; lo objetivo lo cubren los
+      tests 1 y 6.
 
 ### N1 — El puente · 1–2 semanas
 

@@ -24,7 +24,7 @@ hay algoritmo que lo arregle: el proyecto cambia de forma. Por eso se mide prime
 Micrófono físico
       │
       ▼
-Modulador de Voz (standalone)      ← tu app
+Doble (standalone)                 ← tu app
       │
       ▼
 Cable de audio virtual             ← VoiceMeeter o VB-CABLE
@@ -41,7 +41,7 @@ como plan B pese a ser más simple.
 1. Instalar [VoiceMeeter Banana](https://vb-audio.com/Voicemeeter/banana.htm). **Reiniciar**
    (instala un driver; sin reiniciar no aparecen los dispositivos).
 2. En VoiceMeeter, `HARDWARE INPUT 1` → tu micrófono real. Preferir **WDM** o **KS** sobre MME.
-3. En el Modulador de Voz: entrada = tu micrófono, salida = `VoiceMeeter Input`.
+3. En Doble (`Options → Audio/MIDI Settings`): entrada = tu micrófono, salida = `VoiceMeeter Input`.
 4. En Discord: `Ajustes → Voz y vídeo → Dispositivo de entrada` = `VoiceMeeter Output`.
 5. Desactivar en Discord: supresión de ruido, cancelación de eco y control automático de
    ganancia. Todos añaden latencia y procesan encima de lo tuyo.
@@ -49,7 +49,7 @@ como plan B pese a ser más simple.
 ## Opción B — VB-CABLE (plan B)
 
 1. Instalar [VB-CABLE](https://vb-audio.com/Cable/). Reiniciar.
-2. Modulador: salida = `CABLE Input`.
+2. Doble: salida = `CABLE Input`.
 3. Discord: entrada = `CABLE Output`.
 
 ## Opción C — ASIO4ALL (plan C, si la latencia no baja)
@@ -66,14 +66,18 @@ No te fíes de la cifra que reporta el driver: sólo cuenta su propio buffer, no
 
 ### Método del bucle grabado
 
-1. Compilar el Modulador en modo **passthrough puro** (sin STFT, sin nada — el estado actual del
-   repo sirve tal cual).
+1. Abrir Doble en **Modo Cuerpo** con todos los controles neutros. No es un passthrough puro: la
+   STFT añade exactamente N = 1024 muestras (21.3 ms a 48 kHz, 23.2 ms a 44.1 kHz), una cifra
+   exacta que verifica el test "StftEngine retrasa un impulso exactamente N muestras". Se resta de
+   la medida para obtener la del ruteo.
 2. Abrir Audacity (o Reaper) y preparar dos pistas.
 3. Reproducir por los altavoces un **click seco** (un impulso, no un beep largo).
 4. Grabar simultáneamente: la pista 1 desde el micrófono directo, la pista 2 desde la salida del
    cable virtual.
 5. Ampliar hasta ver las dos ondas y medir la separación entre los dos clicks en **muestras**.
-6. `latencia_ms = muestras / sample_rate * 1000`
+6. `latencia_ms = muestras / sample_rate * 1000`, y `ruteo_ms = latencia_ms − 21.3` (a 48 kHz).
+7. Repetir en **Modo Identidad**: la UI muestra la latencia algorítmica exacta del modo (chunk +
+   costura + plazo); lo que sobre es ruteo más driver.
 
 ### Qué anotar
 

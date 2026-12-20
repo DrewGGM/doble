@@ -4,6 +4,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido — 2026-12-20 · N0, M1 y M2
+- **N0:** `check_gpu.py` comprueba en el perfil de ONNX Runtime qué proveedor ejecutó cada nodo.
+  El `onnxruntime-gpu` 1.32 oficial (CUDA 13) corre en sm_120. Nace `doble-infer`: descarga de
+  pesos con SHA-256, exportación a ONNX, `VoiceConverter` y banco de medidas. Mediana de 53–60 ms
+  y p99 de 63–90 ms por inferencia con 1 s de contexto.
+- **M1:** volumen con rampa, suite `mv_plugin_tests` que audita `processBlock` entero, contrato
+  de `parameterID`, guardado de estado y smoke de tasas y bloques. CI con formato, clang-tidy,
+  warnings como errores, AddressSanitizer y pluginval al nivel 10 (ADR-008).
+- **M2:** `StftEngine` con reconstrucción < −60 dBFS y latencia exacta de N, `SafetyLimiter` con
+  TDD, camino seco alineado, bypass del host con latencia, `reset()` con rampa de entrada, aviso
+  de fallo y de entrada saturada, pánico con Esc.
+
+### Arreglado — 2026-12-20
+- El botón de pánico no conmutaba: faltaba `setClickingTogglesState`.
+- La rampa de entrada se gastaba durante la latencia y la voz entraba de golpe.
+
 ### Añadido — 2026-09-04 · andamiaje de M1
 - Blueprint completo: PRD con 31 requisitos funcionales, 5 ADRs, plan de 8 hitos.
 - Build system CMake con targets Standalone y VST3 desde un único `AudioProcessor`.
