@@ -118,6 +118,43 @@ jobs:
           --extra-arg=-Wno-unused-command-line-argument
           $(git ls-files 'src/*.cpp')
 
+  # Blueprint §5.1: cobertura de ramas de src/dsp/ (85 %, SafetyLimiter 95 %).
+  # MSVC no mide ramas: clang-cl con la instrumentación de LLVM, al día para
+  # que entienda el STL de Visual Studio 18 (ADR-008).
+  coverage:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: LLVM
+        run: choco upgrade llvm -y --no-progress
+
+      - name: Configurar
+        shell: bash
+        run: |
+          llvm="C:/Program Files/LLVM/bin"
+          "$llvm/clang-cl" --version
+          runtime=$("$llvm/clang" -print-runtime-dir)
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMV_BUILD_PLUGIN=OFF -DMV_COVERAGE=ON \
+            -DCMAKE_C_COMPILER="$llvm/clang-cl.exe" -DCMAKE_CXX_COMPILER="$llvm/clang-cl.exe" \
+            "-DCMAKE_EXE_LINKER_FLAGS=/LIBPATH:\"$runtime\""
+
+      - name: Compilar
+        run: cmake --build build --target mv_tests
+
+      - name: Medir
+        shell: bash
+        run: |
+          llvm="C:/Program Files/LLVM/bin"
+          LLVM_PROFILE_FILE=mv.profraw build/tests/mv_tests.exe
+          "$llvm/llvm-profdata" merge -sparse mv.profraw -o mv.profdata
+          "$llvm/llvm-cov" export -summary-only -instr-profile=mv.profdata build/tests/mv_tests.exe > resumen.json
+          python tools/cobertura_dsp.py resumen.json
+
   # Blueprint §4.6: pluginval al nivel más estricto sobre el VST3 compilado.
   pluginval:
     needs: build-and-test

@@ -33,12 +33,25 @@ if(MV_ASAN)
     add_link_options(/INCREMENTAL:NO)
 endif()
 
+# Blueprint §5.1: cobertura de ramas del nucleo con clang-cl y llvm-cov (el
+# job "coverage" de la CI). Solo el nucleo: el plugin no tiene objetivo.
+option(MV_COVERAGE "Instrumentar el nucleo para medir cobertura (clang-cl)" OFF)
+
+if(MV_COVERAGE AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    message(FATAL_ERROR "MV_COVERAGE necesita clang-cl")
+endif()
+
 # Warnings como errores solo en NUESTRAS fuentes (blueprint §4.4). Los
 # modulos de JUCE se compilan dentro de los mismos targets, porque juce_dsp
 # y compania son librerias INTERFACE que anaden sus .cpp al consumidor; con
 # /WX a nivel de target, un warning del propio JUCE romperia la build. Las
 # cabeceras incluidas con <> se tratan como externas y no avisan.
 function(mv_strict_warnings)
+    # clang-cl avisa de cosas que MSVC no ve: la build de cobertura mide, y
+    # las de MSVC son las que vigilan los warnings.
+    if(MV_COVERAGE)
+        return()
+    endif()
     if(MSVC)
         set(flags /W4 /WX /external:anglebrackets /external:W0)
     else()
@@ -85,6 +98,10 @@ add_library(mv_core STATIC ${MV_CORE_SOURCES})
 mv_strict_warnings(${MV_CORE_SOURCES})
 
 target_include_directories(mv_core PUBLIC src)
+
+if(MV_COVERAGE)
+    target_compile_options(mv_core PRIVATE -fprofile-instr-generate -fcoverage-mapping)
+endif()
 
 target_link_libraries(mv_core
     PUBLIC
