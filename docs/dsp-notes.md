@@ -52,6 +52,48 @@ trama 0.78, desviación mediana de tono −8 cents, 91 % de tramas a menos de 50
 
 ---
 
+## N4 — Latencia y afinado
+
+**Optimizaciones de ONNX Runtime (2026-12-20).** Medido a la cadencia real —una conversión por
+periodo de chunk, no seguidas—, ventana = contexto + chunk + 20 ms, voz real:
+
+| Chunk / contexto | Antes p50 / p95 / p99 | Con grafos CUDA + IO binding + caché de F0 |
+|---|---|---|
+| 80 ms / 0.5 s | 70.7 / 90.8 / 103.9 ms | 19.9 / 24.9 / 27.4 ms |
+| 80 ms / 1.0 s | 75.0 / 95.6 / 105.1 ms | 20.9 / 24.9 / 25.7 ms |
+| 100 ms / 0.5 s | 84.2 / 131.8 / 157.1 ms | 20.4 / 23.8 / 25.4 ms |
+| 100 ms / 1.0 s | 57.8 / 78.4 / 84.8 ms | 21.1 / 25.6 / 26.4 ms |
+
+Las tres redes estaban limitadas por el lanzamiento de kernels desde la CPU, no por el cálculo:
+capturar cada una en un grafo CUDA con buffers fijos (IO binding) bajó ContentVec de 8.7 a 3.3 ms,
+RMVPE de 29.5 a 9.3 ms y la voz de ~20 a 5.2 ms. RMVPE sólo recalcula la cola nueva (32 tramas)
+con una caché de F0 por trama absoluta de 10 ms. Con otra carga ocupando el 98 % de la GPU, p99 de
+61.8 ms. fp16 ahorraría otros ~4 ms pero no se activó (ver las preguntas abiertas del blueprint, §8). VRAM: 1813 MiB en la sesión en vivo, con
+los grafos capturados en el hilo que sirve.
+
+**Sesión en vivo** (`mv_tests "[live]"`: el hilo de audio simulado a tiempo real, bloques de 256 a
+48 kHz, contra el `doble-infer` real en la RTX 5060, 1 s de contexto, costura de 20 ms):
+
+| Chunk | Plazo | Latencia algorítmica | Duración | Chunks | Perdidos |
+|---|---|---|---|---|---|
+| 40 ms | 40 ms | 100 ms | 60 s | 1498 | 5 (0.33 %) |
+| 60 ms | 40 ms | 120 ms | 60 s | 999 | 4 (0.40 %) |
+| 80 ms | 30 ms | 130 ms | 60 s | 749 | 3 (0.40 %) |
+| 80 ms | 40 ms | **140 ms** | **300 s** | 3749 | **3 (0.08 %)** |
+| 80 ms | 40 ms | 140 ms | 60 s, grafos en el hilo que sirve | 749 | 0 |
+| 100 ms | 40 ms | 160 ms | 60 s | 599 | 3 (0.50 %) |
+
+Los 3–5 perdidos de cada sesión son los primeros chunks, antes de que el trabajador se enganche
+al ritmo: en régimen no se pierde ninguno. Queda por defecto **chunk 80 + costura 20 + plazo
+40 = 140 ms** de latencia algorítmica, dentro del objetivo de 150 ms del PRD; a eso se suma la E/S
+del driver y del cable virtual, que sólo mide el bucle de `routing-windows.md`.
+
+**Pendiente de verificación manual:** qué chunk suena bien con tu voz (los de 40 y 60 ms entran
+en tiempo real, pero los artefactos sólo los juzga el oído) y una sesión real en Discord de al
+menos 5 minutos sin cortes.
+
+---
+
 ## M0 — La medición que decide el proyecto
 
 *Rellenar tras seguir [`routing-windows.md`](routing-windows.md).*

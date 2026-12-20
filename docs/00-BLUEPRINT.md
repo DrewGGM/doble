@@ -193,6 +193,7 @@ En ausencia de una API de red, los dos contratos reales son:
 | [ADR-006](02-ADRs.md) | **Dos modos: Cuerpo (DSP) e Identidad (neuronal)** |
 | [ADR-007](02-ADRs.md) | **Inferencia en proceso Python aparte, no dentro del plugin** |
 | [ADR-008](02-ADRs.md) | Baseline de calidad aplicable con MSVC y JUCE |
+| [ADR-009](02-ADRs.md) | Troceado, plazos y puente del Modo Identidad |
 
 ### 3.8 Lo que deliberadamente NO se construye todavía
 
@@ -450,6 +451,19 @@ neuronal.
 
 **Sale:** tu voz sale convertida. Con clicks y con retardo, pero convertida.
 
+**Estado (2026-12-20).**
+
+- [x] N1.1 · `doble-infer serve`: ContentVec + RMVPE + voz RVC v2 en ONNX sobre CUDA.
+- [x] N1.2 · Región de memoria compartida con dos eventos con nombre; cada petición lleva su
+      número de secuencia y su posición absoluta (FR-33). Contrato en `SharedMemoryLayout.h` y
+      `shm.py`, probado por los dos lados.
+- [x] N1.3 · `InferenceBridge` + `ChunkWorker`: el único que toca la memoria compartida; el hilo
+      de audio sólo copia a un anillo y lee ranuras (FR-34).
+- [x] N1.4 · Proceso hijo vigilado por latido, reiniciado con espera creciente, cerrado si el
+      plugin muere; si no está, el audio sigue en seco (FR-32).
+- [x] Sale convertida: la sesión en vivo `mv_tests "[live]"` pasa audio por el modelo real en la
+      GPU. Que suene a voz convertida es **pendiente de verificación manual** (oído).
+
 ### N2 — Coser las costuras · 1 semana
 
 | Tarea | Salida |
@@ -461,6 +475,16 @@ neuronal.
 
 **Sale:** suena limpio. **Este es el hito que decide si el proyecto es usable.**
 
+**Estado (2026-12-20).** Diseño en ADR-009.
+
+- [x] N2.1 · Costura de medio Hann entre chunks: con un modelo identidad la salida es la entrada
+      retrasada, sin rastro de las costuras (error < 1e−6).
+- [x] N2.2 · Contexto a la izquierda (1 s por defecto) en cada ventana.
+- [x] N2.3 · Plazo por chunk; lo tardío se descarta y, tras un atasco, se salta a lo actual sin
+      acumular desfase (test).
+- [x] N2.4 · Caída a seco con fundido: sin saltos de más de 2e−3 entre muestras (test).
+- [ ] "Suena limpio" — **pendiente de verificación manual** (oído).
+
 ### N3 — Voces y control · 1 semana
 
 Biblioteca de modelos conmutable en caliente (`FR-39`) · desplazamiento de tono previo a la
@@ -469,6 +493,15 @@ entre Modo Cuerpo y Modo Identidad.
 
 **Sale:** eliges personaje de una lista y hablas. **Aquí el proyecto cumple su objetivo.**
 
+**Estado (2026-12-20).**
+
+- [x] Biblioteca en `%APPDATA%/Doble/voces`, cambio en caliente sin cortar el audio (FR-39).
+- [x] Tono previo a la inferencia, ±24 st (FR-42).
+- [x] Verificación de CUDA en el perfil de cada sesión y aviso rojo en la UI si cae a CPU (FR-40).
+- [x] Conmutador Cuerpo / Identidad con fundido de 50 ms y latencia declarada según el modo.
+- [ ] "Se reconoce al personaje, ≥ 4/5" — **pendiente de verificación manual**: exige oído y tus
+      modelos de personaje (la voz base no es ninguno).
+
 ### N4 — Latencia y afinado · 1 semana
 
 Barrido de tamaño de chunk contra calidad (`FR-38`) · optimizaciones de ONNX (fp16, IO binding,
@@ -476,6 +509,16 @@ grafo optimizado) · medidores de latencia real, bloques perdidos y VRAM (`FR-41
 uso real cazando dropouts.
 
 **Sale:** la cifra de latencia final y la decisión de dónde te quedas en el compromiso.
+
+**Estado (2026-12-20).** Medidas en [`dsp-notes.md`](dsp-notes.md#n4--latencia-y-afinado).
+
+- [x] Barrido de chunk de 40 a 100 ms en vivo contra la GPU real (FR-38).
+- [x] Grafos CUDA + IO binding + caché de F0: inferencia de 75 a 21 ms de mediana (p99 26 ms).
+- [x] Medidores de latencia, inferencia, perdidos y VRAM en la UI (FR-41).
+- [x] Sesión simulada de 300 s a tiempo real: 0.08 % de chunks perdidos (sólo el arranque).
+- [x] Cifra: **140 ms algorítmicos** por defecto (chunk 80 + costura 20 + plazo 40).
+- [ ] Latencia boca → cable y sesión real de uso — **pendiente de verificación manual**
+      (micrófono, cable virtual y oído).
 
 ### M3 – M5 — Modo Cuerpo completo · **opcional, en paralelo**
 
@@ -516,6 +559,9 @@ funciona pero no sé por qué".
 | ¿Interfaz de audio o micro integrado? | Determina si ASIO es viable en M0 |
 | ¿Horas por semana disponibles? | Recalibra los 8–10 semanas del plan |
 | ¿Repo público o privado? | Afecta licencia (ADR-001) y nivel de documentación |
+| ¿Activar fp16 en RMVPE y ContentVec? Ahorra ~4 ms por chunk; ContentVec deriva un 1.5 % y su efecto en la voz no se ha oído; convertir RMVPE cuesta 2.9 s al cargar y una copia de 172 MB en disco | Margen de plazo en GPUs más lentas o cargadas (N4) |
+| ¿Hace falta SOLA en las costuras? Se decide al oírlas (ADR-009, alternativa 2) | Calidad de las costuras (N2) |
+| `slotInferMicros`: doble-infer publica su tiempo de inferencia por respuesta y C++ aún no lo lee; el medidor muestra el tiempo de ida y vuelta medido por el trabajador | Precisión del medidor de inferencia (FR-41) |
 
 **Riesgos que siguen abiertos:** la latencia de ruteo de Windows (se resuelve o mata el proyecto en
 M0) · la "phasiness" del phase vocoder (se evalúa en M4) · si N = 1024 basta para voz grave (se

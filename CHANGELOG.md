@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido — 2026-12-20 · N1 a N4, el Modo Identidad
+- **N1:** `doble-infer serve` atiende al plugin por memoria compartida con dos eventos con nombre.
+  `InferenceBridge` lanza el proceso, lo vigila por latido, lo reinicia con espera creciente, y
+  `doble-infer` se cierra solo si el plugin muere; `ChunkWorker` es el único que habla con él.
+- **N2:** `IdentityStream` trocea con contexto, aplica un plazo por chunk, cose con medio Hann y
+  cae a la voz seca cuando un resultado no llega, sin cola ni desfase (ADR-009).
+- **N3:** biblioteca de voces en `%APPDATA%/Doble/voces` con cambio en caliente, tono previo a la
+  inferencia, conmutador Cuerpo / Identidad con fundido y aviso si la inferencia cae a CPU.
+- **N4:** grafos CUDA, IO binding y caché de F0: la inferencia baja de 75 a 21 ms de mediana. 140 ms
+  de latencia algorítmica por defecto y 0.08 % de chunks perdidos en 300 s a tiempo real. La UI
+  muestra latencia, inferencia, perdidos y VRAM.
+
 ### Añadido — 2026-12-20 · N0, M1 y M2
 - **N0:** `check_gpu.py` comprueba en el perfil de ONNX Runtime qué proveedor ejecutó cada nodo.
   El `onnxruntime-gpu` 1.32 oficial (CUDA 13) corre en sm_120. Nace `doble-infer`: descarga de

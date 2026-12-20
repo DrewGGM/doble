@@ -50,22 +50,21 @@ Diseño completo: **[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md)**.
 
 ## Estado
 
-Hitos cerrados: **N0** (spike neuronal), **M1** (andamiaje) y **M2** (troceado, solape y
-seguridad). M0 compila; su medición de latencia con el cable virtual es manual. Detalle y
-casillas en [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6.
+Hitos del Modo Identidad: **N0, M1, M2, N1, N2 y N3 cerrados** en lo que se puede verificar sin
+oído ni hardware; N4 con sus medidas en [`docs/dsp-notes.md`](docs/dsp-notes.md). M0 compila; el
+ruteo con cable virtual y la medida de latencia de ida y vuelta son manuales. Las casillas, con lo
+que queda **pendiente de verificación manual**, están en
+[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6.
 
 | Componente | Estado |
 |---|---|
-| Build, CI, plugin, parámetros, UI | Compila; CI con formato, clang-tidy, ASan, tests y pluginval nivel 10 |
-| `StftEngine` | Reconstrucción < −60 dBFS, latencia exacta de N, inmune al troceado |
-| `SafetyLimiter` | Techo −1 dBFS, scrub de NaN/Inf, rampa de 50 ms |
-| `VoiceEngine` | Modo Cuerpo por STFT con el seco alineado; mezcla, volumen, bypass del host |
-| `doble-infer` (Python) | Descarga, exportación a ONNX y conversión RVC v2 medida en la RTX 5060 |
+| Build y CI | MSVC; formato, clang-tidy, warnings como errores, ASan, tests, pluginval nivel 10, tests de Python |
+| `StftEngine`, `SafetyLimiter`, `VoiceEngine` | Modo Cuerpo por STFT (reconstrucción < −60 dBFS), limitador de −1 dBFS, rampa de 50 ms |
+| `IdentityStream`, `ChunkWorker` | Troceado con contexto, plazo por chunk, costuras con fundido, caída a seco |
+| `InferenceBridge`, `SharedMemoryChannel` | Memoria compartida con `doble-infer`, proceso hijo vigilado y reiniciado |
+| `doble-infer` (Python) | ContentVec + RMVPE + RVC v2 en ONNX sobre la RTX 5060; descarga y exportación |
+| UI | Modo, voz, tono previo, chunk, estado de la GPU, latencia, perdidos y VRAM |
 | `SpectralEnvelope`, `PitchDetector`, `PhaseVocoder`, `BreathGenerator` | Sólo interfaz · M3–M6, opcionales |
-
-**Necesitas Visual Studio 2022 o superior** con la carga *Desktop development with C++* (o sus
-Build Tools). JUCE tiene un `#error "MinGW is not supported"` explícito. Si sólo quieres tocar el
-núcleo DSP sin VS: `cmake -B build -DMV_BUILD_PLUGIN=OFF`.
 
 ## Empezar
 
@@ -77,29 +76,55 @@ cd doble
 git submodule update --init --recursive
 
 cmake -B build
-cmake --build build --config Debug
+cmake --build build --config Release
 ```
 
-Requiere Visual Studio 2022 o superior (carga de trabajo *Desktop development with C++*) y
-CMake 3.22 o superior. Si tienes varias versiones de Visual Studio y quieres fijar una:
-`cmake -B build -G "Visual Studio 17 2022" -A x64`.
+Requiere Visual Studio 2022 o superior con la carga *Desktop development with C++* (o sus Build
+Tools) y CMake 3.22 o superior. JUCE tiene un `#error "MinGW is not supported"` explícito. Si sólo
+quieres tocar el núcleo sin VS: `cmake -B build -DMV_BUILD_PLUGIN=OFF`.
 
-Ejecutar los tests:
+El standalone queda en `build/ModuladorVoz_artefacts/Release/Standalone/Doble.exe` y el plugin en
+`.../VST3/Doble.vst3`. Para que te oigan en Discord hace falta un cable virtual: ver
+[`docs/routing-windows.md`](docs/routing-windows.md).
+
+### El Modo Identidad: preparar `doble-infer`
+
+Doble lanza por su cuenta el proceso de inferencia; sólo hay que dejarle el entorno y los modelos.
+Necesita [uv](https://docs.astral.sh/uv/) y una GPU NVIDIA.
 
 ```bash
-cd build && ctest -C Debug --output-on-failure
+cd doble-infer
+uv sync --extra cuda --extra export       # onnxruntime-gpu con CUDA 13 y el exportador
+uv run python -m doble_infer.fetch        # pesos MIT, verificados por SHA-256 (la única vez que hay red)
+uv run python -m doble_infer.export base  # ContentVec y la voz base a %APPDATA%/Doble
+uv run python ../tools/n0-spike/check_gpu.py   # que CUDA se use de verdad
 ```
 
-Hay dos suites: `mv_tests` (núcleo, sin JUCE gráfico) y `mv_plugin_tests` (el `AudioProcessor`
-entero, sin host). Ningún test depende de una tarjeta de sonido ni de la GPU.
+Cada voz es un `.onnx` en `%APPDATA%/Doble/voces`. Un modelo RVC v2 tuyo (el `.pth` de inferencia)
+se convierte con `uv run python -m doble_infer.export voz MODELO.pth --nombre personaje` y aparece
+en el selector al pulsar *Recargar*, sin cortar el audio. La voz base preentrenada **no es un personaje**: sirve para comprobar
+que la cadena funciona.
+
+Doble busca `doble-infer` en la carpeta del repo con la que se compiló, o en la variable de entorno
+`DOBLE_INFER_DIR`. Si no lo encuentra, el Modo Identidad deja pasar tu voz seca y lo dice en la UI.
+
+### Tests
+
+```bash
+cd build && ctest -C Release --output-on-failure
+cd doble-infer && uv run pytest
+```
+
+`mv_tests` es el núcleo, `mv_plugin_tests` el `AudioProcessor` entero sin host, y `pytest` el lado
+de Python con modelos ONNX sintéticos. Ninguno necesita tarjeta de sonido, GPU ni red. La sesión
+en vivo contra la GPU real es aparte: `mv_tests "[live]"` (ver `tests/IdentityLiveTests.cpp`).
 
 ## Cómo trabajar en esto
 
 El orden está en [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) §6. Camino crítico:
 
-0. **N0** — *Empieza aquí.* `python tools/n0-spike/check_gpu.py`. Verificar que CUDA carga de
-   verdad en la RTX 5060 (Blackwell rompe el `onnxruntime-gpu` oficial). Luego instalar
-   w-okada/voice-changer y **oír** RVC para decidir si 150 ms te sirven. **2-3 horas.**
+0. **N0** — `python tools/n0-spike/check_gpu.py`: que CUDA se use de verdad en la RTX 5060. Lo
+   que falta es tuyo: **oír** la conversión y decidir si el retardo te deja conversar.
 1. **M0** — Que compile. Ruteo de Windows y **medir la latencia real** con passthrough puro.
    Ver [`docs/routing-windows.md`](docs/routing-windows.md).
 2. **M1** — Andamiaje verde: CI pasando, test de RT-safety funcionando.
@@ -135,14 +160,16 @@ silencio todos los presets y automatizaciones existentes.
 |---|---|
 | [`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md) | Arquitectura, baseline de ingeniería, estrategia de tests, plan de 8 hitos |
 | [`docs/01-PRD.md`](docs/01-PRD.md) | 42 requisitos funcionales, casos borde, métricas, riesgos |
-| [`docs/02-ADRs.md`](docs/02-ADRs.md) | Las 7 decisiones de arquitectura, con las alternativas rechazadas |
+| [`docs/02-ADRs.md`](docs/02-ADRs.md) | Las decisiones de arquitectura, con las alternativas rechazadas |
 | [`docs/dsp-notes.md`](docs/dsp-notes.md) | **El cuaderno de acústica.** Se escribe conforme avanzas |
 | [`docs/routing-windows.md`](docs/routing-windows.md) | Guía de ruteo de audio y medición de latencia (M0) |
 
 ## Privacidad y uso responsable
 
 Captura el micrófono. **Todo el procesado es local** — el modelo corre en tu GPU, no hay API en la
-nube. No escribe audio a disco, no abre ninguna conexión de red, no tiene telemetría. Fue una
+nube. No escribe audio a disco, no abre ninguna conexión de red, no tiene telemetría. El proceso
+`doble-infer` anula los sockets al arrancar (lo comprueba un test); la única descarga es
+`doble_infer.fetch`, y sólo cuando la lanzas tú. Fue una
 decisión deliberada frente a usar un servicio como ElevenLabs: un modulador siempre encendido con
 API en la nube significa subir cada conversación a un tercero.
 
@@ -153,5 +180,9 @@ accidente.
 
 ## Licencia
 
-Proyecto personal, sin distribución. JUCE tiene licencia dual GPLv3 / comercial: revisar antes de
-publicar cualquier binario.
+El repositorio es público, pero todavía no declara licencia propia: es una decisión pendiente.
+JUCE tiene licencia dual GPLv3 / comercial, así que distribuir binarios exige elegir una de las
+dos. Los pesos de los modelos no están en el repo: los descarga `doble_infer.fetch` de
+[lj1995/VoiceConversionWebUI](https://huggingface.co/lj1995/VoiceConversionWebUI) (MIT, con la
+nota de sus autores de que el uso de las voces generadas es responsabilidad de quien las usa). El
+código de la arquitectura RVC adaptado en `doble-infer/doble_infer/export/` conserva su aviso MIT.

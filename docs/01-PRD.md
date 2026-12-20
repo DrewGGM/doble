@@ -62,11 +62,11 @@ latencia y se rutea a Discord/OBS mediante un cable de audio virtual.
 
 | Métrica | Baseline | Target | Timeline |
 |---|---|---|---|
-| **Latencia Modo Identidad, boca → cable virtual** | por medir en N0 | **≤ 150 ms** | fin de N4 |
+| **Latencia Modo Identidad, boca → cable virtual** | 140 ms algorítmicos medidos en N4; la E/S, manual | **≤ 150 ms** | fin de N4 |
 | Latencia Modo Cuerpo, boca → cable virtual | por medir en M0 | ≤ 35 ms | fin de M2 |
 | **Se reconoce al personaje** (juicio propio, sí/no, 5 voces) | 0 / 5 | ≥ 4 / 5 | fin de N3 |
-| Bloques perdidos por incumplir plazo de inferencia | — | < 1 % | fin de N4 |
-| Uso de VRAM en la RTX 5060 (8 GB) | — | ≤ 4 GB | fin de N2 |
+| Bloques perdidos por incumplir plazo de inferencia | 0.08 % en 300 s simulados | < 1 % | fin de N4 |
+| Uso de VRAM en la RTX 5060 (8 GB) | 1.8 GB | ≤ 4 GB | fin de N2 |
 | Dropouts / xruns por hora de uso continuo | — | 0 | fin de N4 |
 | Sesiones reales de uso en Discord | 0 | ≥ 3 / semana | 30 días tras N4 |
 | Parámetros del Modo Cuerpo explicables sin apuntes | 0 / 6 | 6 / 6 | fin de M5 *(opcional)* |

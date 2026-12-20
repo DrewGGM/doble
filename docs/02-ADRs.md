@@ -10,6 +10,7 @@
 | ADR-006 | Dos modos: Cuerpo (DSP) e Identidad (neuronal) | Aceptada | 2026-09-04 |
 | ADR-007 | Inferencia en un proceso Python aparte, no dentro del plugin | Aceptada · **nota 2026-12-20** | 2026-09-04 |
 | ADR-008 | Baseline de calidad aplicable con MSVC y JUCE | Aceptada | 2026-12-20 |
+| ADR-009 | Troceado, plazos y puente del Modo Identidad | Aceptada | 2026-12-20 |
 
 ---
 
@@ -469,3 +470,47 @@ ejecución. La suite del plugin compila JUCE una vez más, unos minutos de CI.
    proyecto que sólo se compila con MSVC.
 2. **Separar nuestras fuentes en un target sin módulos de JUCE.** Rechazada: JUCE no ofrece una
    forma soportada de compilar los módulos una vez y enlazarlos como librería normal.
+
+---
+
+## ADR-009: Troceado, plazos y puente del Modo Identidad
+
+### Contexto
+ADR-007 fija la frontera (proceso Python, memoria compartida, el audio nunca espera). Quedaban por
+decidir los detalles que convierten esa frontera en audio continuo: cómo se trocea, cuándo vence
+un chunk, cómo se cose y cómo se arranca y vigila el proceso.
+
+### Decisión
+- **Geometría** (`ChunkLayout`, en tramas de 10 ms): el chunk k cubre la entrada `[kC, (k+1)C)`;
+  el modelo recibe además `context` de audio previo y devuelve `C + X` muestras, las X primeras
+  solapadas con la cola del chunk anterior. **Latencia del modo = C + X + D**, donde D es el plazo
+  de inferencia. Es fija y se declara al host.
+- **Entrada**: anillo indexado por posición absoluta, escrito por el audio y publicado con un
+  atómico. El trabajador lee la ventana que quiere y comprueba después que no se la pisaron.
+- **Salida**: 4 ranuras indexadas por número de chunk con marca de secuencia antes y después de
+  copiar. Cuando a un chunk le toca sonar y su ranura no tiene su número, suena el seco y se cuenta
+  como perdido. Lo tardío nunca se mira: no hay cola.
+- **Costura**: medio Hann de X muestras entre la cola del chunk anterior y la cabeza del nuevo, o
+  con el seco si alguno falta.
+- **Trabajador**: si va tarde, salta al último chunk completo. Sube la resolución del temporizador
+  de Windows a 1 ms mientras corre: con la de por defecto (15.6 ms) cada chunk llegaría tarde.
+- **Proceso hijo**: `DOBLE_INFER_DIR` o la carpeta `doble-infer/` del repo, con su `.venv`. Sin
+  tuberías; latido en la memoria compartida; se reinicia con espera creciente si muere o deja de
+  latir 3 s (30 s de gracia al arrancar).
+- **Modos**: los dos caminos se procesan siempre y se cruzan en 50 ms. El proceso de inferencia
+  sólo se lanza la primera vez que se pide el Modo Identidad, que es el modo por defecto.
+- **Voces**: `%APPDATA%/Doble/voces/*.onnx`; el estado guarda el nombre del archivo, no la ruta.
+
+### Consecuencias
+**Positivas:** la latencia es una constante conocida y verificable por test; un proceso colgado o
+ausente sólo convierte la salida en seco; los tests de costuras, plazos y atascos corren sin GPU.
+
+**Negativas:** el plazo D se paga siempre, aunque la inferencia llegue antes. Procesar los dos
+modos a la vez cuesta la STFT del Modo Cuerpo también en Identidad (poco, frente a la GPU).
+
+### Alternativas consideradas
+1. **Latencia variable (reproducir en cuanto llega).** Rechazada: cada cambio de latencia es un
+   salto audible y el host no puede compensarla.
+2. **SOLA (búsqueda de la mejor alineación en la costura), como el modo en tiempo real de RVC.**
+   Aplazada: el sintetizador recibe contexto y produce cabezas coherentes con la cola anterior; si
+   la escucha encuentra costuras con fase rota, se añade en el trabajador sin tocar el audio.
