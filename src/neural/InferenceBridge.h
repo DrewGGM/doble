@@ -91,7 +91,8 @@ private:
     ProcessState state = ProcessState::stopped;
     uint64_t lastHeartbeat = 0;
     juce::uint32 lastHeartbeatChangeMs = 0;
-    juce::uint32 nextLaunchMs = 0;
+    juce::uint32 lastLaunchMs = 0;  // cuándo se lanzó (o se intentó) el último
+    juce::uint32 launchDelayMs = 0; // lo que hay que esperar desde entonces
     int launchAttempts = 0;
     std::optional<juce::uint32> readySinceMs; // desde cuándo está listo sin interrupción
     juce::uint32 lastSupervisionMs = 0;

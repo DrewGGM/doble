@@ -55,14 +55,33 @@ bool SharedMemoryChannel::open (uint32_t hostRate, uint32_t windowCapacity, uint
     maxWindow = windowCapacity;
     maxResult = resultCapacity;
 
-    const auto bytes = static_cast<uint64_t> (shm::totalBytes (maxWindow, maxResult));
-    mapping = CreateFileMappingW (
-        INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, static_cast<DWORD> (bytes >> 32),
-        static_cast<DWORD> (bytes & std::numeric_limits<DWORD>::max()), widen (name).c_str());
-    requestEvent = CreateEventW (nullptr, FALSE, FALSE, widen (name + "-req").c_str());
-    responseEvent = CreateEventW (nullptr, FALSE, FALSE, widen (name + "-resp").c_str());
+    // Un nombre que ya existe es de otro (p. ej. un doble-infer huérfano de
+    // un proceso anterior con el mismo PID): su región puede ser más pequeña
+    // que ésta, y escribir en ella se saldría. Se falla en vez de reutilizar.
+    bool alreadyExisted = false;
+    const auto create = [&alreadyExisted] (auto make)
+    {
+        SetLastError (ERROR_SUCCESS);
+        HANDLE handle = make();
+        alreadyExisted = alreadyExisted || GetLastError() == ERROR_ALREADY_EXISTS;
+        return handle;
+    };
 
-    if (mapping != nullptr)
+    const auto bytes = static_cast<uint64_t> (shm::totalBytes (maxWindow, maxResult));
+    mapping = create (
+        [&]
+        {
+            return CreateFileMappingW (
+                INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, static_cast<DWORD> (bytes >> 32),
+                static_cast<DWORD> (bytes & std::numeric_limits<DWORD>::max()),
+                widen (name).c_str());
+        });
+    requestEvent = create (
+        [&] { return CreateEventW (nullptr, FALSE, FALSE, widen (name + "-req").c_str()); });
+    responseEvent = create (
+        [&] { return CreateEventW (nullptr, FALSE, FALSE, widen (name + "-resp").c_str()); });
+
+    if (mapping != nullptr && ! alreadyExisted)
         base = static_cast<uint8_t*> (MapViewOfFile (mapping, FILE_MAP_ALL_ACCESS, 0, 0, 0));
 
     if (base == nullptr || requestEvent == nullptr || responseEvent == nullptr)
@@ -221,8 +240,16 @@ InferStatus SharedMemoryChannel::readStatus() const
         return status;
 
     status.heartbeat = seqAt (at (shm::offset::heartbeat)).load (std::memory_order_acquire);
-    status.state = static_cast<shm::InferState> (readU32 (at (shm::offset::state)));
-    status.provider = static_cast<shm::Provider> (readU32 (at (shm::offset::provider)));
+    // Lo escribe otro proceso: un valor fuera de rango no se convierte en un
+    // estado válido por truncado.
+    const auto state = readU32 (at (shm::offset::state));
+    const auto provider = readU32 (at (shm::offset::provider));
+    status.state = state <= static_cast<uint32_t> (shm::InferState::failed)
+                       ? static_cast<shm::InferState> (state)
+                       : shm::InferState::failed;
+    status.provider = provider <= static_cast<uint32_t> (shm::Provider::cpu)
+                          ? static_cast<shm::Provider> (provider)
+                          : shm::Provider::unknown;
     status.vramMiB = readU32 (at (shm::offset::vramMiB));
     status.modelRate = readU32 (at (shm::offset::modelRate));
     status.loadedVoiceSerial = readU32 (at (shm::offset::loadedVoiceSerial));

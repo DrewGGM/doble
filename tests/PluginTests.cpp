@@ -77,13 +77,42 @@ TEST_CASE ("processBlock no asigna memoria", "[plugin][rt-safety]")
     juce::MidiBuffer midi;
     int phase = 0;
 
+    // Con el pánico de por medio: soltarlo vacía el motor en el propio
+    // processBlock (los anillos y la STFT), y eso tampoco puede asignar.
     for (int block = 0; block < 50; ++block)
     {
+        f.set (ParamID::panic, block >= 20 && block < 25 ? 1.0f : 0.0f);
         fillSine (buffer, 0.3f, phase);
         mv::test::ScopedAllocationTrap trap;
         f.processor->processBlock (buffer, midi);
         REQUIRE (trap.count() == 0);
     }
+}
+
+// §4.1: ScopedNoDenormals al entrar en processBlock. Con FTZ/DAZ activos, una
+// entrada subnormal cuenta como cero en cuanto pasa por una operación; sin
+// ellos, la salida seguiría siendo subnormal.
+TEST_CASE ("processBlock trabaja sin numeros subnormales", "[plugin][rt-safety]")
+{
+    ProcessorFixture f;
+    f.processor->prepareToPlay (kSampleRate, kBlockSize);
+
+    constexpr float kSubnormal = 1.0e-40f;
+    REQUIRE (std::fpclassify (kSubnormal) == FP_SUBNORMAL);
+
+    juce::AudioBuffer<float> buffer (1, kBlockSize);
+    juce::MidiBuffer midi;
+    const int blocks = f.processor->getLatencySamples() / kBlockSize + 4;
+    for (int block = 0; block < blocks; ++block)
+    {
+        buffer.clear();
+        for (int i = 0; i < kBlockSize; ++i)
+            buffer.setSample (0, i, kSubnormal);
+        f.processor->processBlock (buffer, midi);
+    }
+
+    for (int i = 0; i < kBlockSize; ++i)
+        REQUIRE (buffer.getSample (0, i) == 0.0f);
 }
 
 TEST_CASE ("El volumen de salida atenua la senal tras su rampa", "[plugin][m1]")
@@ -214,6 +243,39 @@ TEST_CASE ("El editor se crea y se destruye", "[plugin][smoke]")
     REQUIRE (editor->getWidth() > 0);
 }
 
+// FR-22: el atajo de pánico es Esc, y alterna como el botón.
+TEST_CASE ("Esc activa y suelta el panico", "[plugin][safety]")
+{
+    ProcessorFixture f;
+    std::unique_ptr<juce::AudioProcessorEditor> editor (f.processor->createEditor());
+    const juce::KeyPress escape (juce::KeyPress::escapeKey);
+
+    REQUIRE (editor->keyPressed (escape));
+    REQUIRE (f.get (ParamID::panic) == 1.0f);
+    REQUIRE (editor->keyPressed (escape));
+    REQUIRE (f.get (ParamID::panic) == 0.0f);
+    REQUIRE_FALSE (editor->keyPressed (juce::KeyPress ('a')));
+}
+
+// La voz guardada en un preset sólo puede nombrar un .onnx de la biblioteca:
+// nunca una ruta que salga de ella.
+TEST_CASE ("Un preset no puede elegir una voz fuera de la biblioteca", "[plugin][contract]")
+{
+    ProcessorFixture f;
+    auto& identity = f.processor->getIdentity();
+    const auto library = IdentityController::getVoicesDirectory();
+
+    for (const char* name : { "..\\fuera.onnx", "C:\\otra\\voz.onnx", "sub/voz.onnx", "voz.dll" })
+    {
+        INFO (name);
+        f.processor->apvts.state.setProperty ("voice", name, nullptr);
+        REQUIRE (identity.getSelectedVoice() == juce::File());
+    }
+
+    f.processor->apvts.state.setProperty ("voice", "personaje.onnx", nullptr);
+    REQUIRE (identity.getSelectedVoice() == library.getChildFile ("personaje.onnx"));
+}
+
 // El bypass del host también tiene que llegar con la latencia declarada; si
 // no, la pista sale adelantada respecto a la compensación del host.
 TEST_CASE ("El bypass respeta la latencia declarada", "[plugin][contract]")
@@ -243,36 +305,45 @@ TEST_CASE ("El bypass respeta la latencia declarada", "[plugin][contract]")
     REQUIRE (found == kImpulseBlock * kBlockSize + latency);
 }
 
-TEST_CASE ("reset del host rearma la rampa de entrada", "[plugin][safety]")
+// FR-23: rampa de entrada tras parar y reanudar (reset del host) y tras
+// cambiar de dispositivo (el host vuelve a llamar a prepareToPlay).
+TEST_CASE ("reset y prepareToPlay rearman la rampa de entrada", "[plugin][safety]")
 {
-    ProcessorFixture f;
-    f.processor->prepareToPlay (kSampleRate, kBlockSize);
-
-    juce::AudioBuffer<float> buffer (1, kBlockSize);
-    juce::MidiBuffer midi;
-    int phase = 0;
-    for (int block = 0; block < 20; ++block)
+    for (const bool deviceChange : { false, true })
     {
-        fillSine (buffer, 0.5f, phase);
-        f.processor->processBlock (buffer, midi);
+        INFO ((deviceChange ? "prepareToPlay" : "reset"));
+        ProcessorFixture f;
+        f.processor->prepareToPlay (kSampleRate, kBlockSize);
+
+        juce::AudioBuffer<float> buffer (1, kBlockSize);
+        juce::MidiBuffer midi;
+        int phase = 0;
+        for (int block = 0; block < 20; ++block)
+        {
+            fillSine (buffer, 0.5f, phase);
+            f.processor->processBlock (buffer, midi);
+        }
+
+        if (deviceChange)
+            f.processor->prepareToPlay (kSampleRate, kBlockSize);
+        else
+            f.processor->reset();
+
+        // Lo primero que sale (pasada la latencia) entra con rampa: la rampa
+        // tiene que viajar con la señal, no gastarse en la latencia.
+        const int latency = f.processor->getLatencySamples();
+        std::vector<float> output;
+        for (int block = 0; block < latency / kBlockSize + 4; ++block)
+        {
+            buffer.clear();
+            for (int i = 0; i < kBlockSize; ++i)
+                buffer.setSample (0, i, 0.5f);
+            f.processor->processBlock (buffer, midi);
+            output.insert (output.end(), buffer.getReadPointer (0),
+                           buffer.getReadPointer (0) + kBlockSize);
+        }
+
+        REQUIRE (std::abs (output[static_cast<size_t> (latency) - 1]) < 1.0e-4f);
+        REQUIRE (output[static_cast<size_t> (latency) + 1] < 0.05f);
     }
-
-    f.processor->reset();
-
-    // Tras el reset, lo primero que sale (pasada la latencia) entra con rampa:
-    // la rampa tiene que viajar con la señal, no gastarse en la latencia.
-    const int latency = f.processor->getLatencySamples();
-    std::vector<float> output;
-    for (int block = 0; block < latency / kBlockSize + 4; ++block)
-    {
-        buffer.clear();
-        for (int i = 0; i < kBlockSize; ++i)
-            buffer.setSample (0, i, 0.5f);
-        f.processor->processBlock (buffer, midi);
-        output.insert (output.end(), buffer.getReadPointer (0),
-                       buffer.getReadPointer (0) + kBlockSize);
-    }
-
-    REQUIRE (std::abs (output[static_cast<size_t> (latency) - 1]) < 1.0e-4f);
-    REQUIRE (output[static_cast<size_t> (latency) + 1] < 0.05f);
 }

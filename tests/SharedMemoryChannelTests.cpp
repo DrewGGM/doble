@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -187,6 +188,55 @@ TEST_CASE ("La cabecera describe la region para el otro proceso", "[shm][contrac
     CHECK (rate == kRate);
     CHECK (window == kWindow);
     CHECK (result == kResult);
+
+    UnmapViewOfFile (base);
+    CloseHandle (mapping);
+}
+
+// Un nombre que ya existe es de otro (un doble-infer huérfano que aún tiene
+// abierta la región de un proceso anterior con el mismo PID): no se reutiliza.
+TEST_CASE ("SharedMemoryChannel no reutiliza una region que ya existe", "[shm][n1]")
+{
+    SharedMemoryChannel first;
+    REQUIRE (first.open (kRate, kWindow, kResult));
+
+    // El siguiente nombre lleva el contador siguiente.
+    const auto& name = first.getName();
+    const auto dash = name.find_last_of ('-');
+    const auto next =
+        name.substr (0, dash + 1) + std::to_string (std::stoi (name.substr (dash + 1)) + 1);
+    HANDLE squatter = CreateFileMappingW (INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 4096,
+                                          widen (next).c_str());
+    REQUIRE (squatter != nullptr);
+
+    SharedMemoryChannel second;
+    CHECK_FALSE (second.open (kRate, kWindow, kResult));
+    CHECK_FALSE (second.isOpen());
+    CloseHandle (squatter);
+
+    // Con el nombre libre, el siguiente sí abre.
+    REQUIRE (second.open (kRate, kWindow, kResult));
+}
+
+// El estado y el proveedor los escribe otro proceso: un valor fuera de rango
+// no se convierte en un estado válido por truncado.
+TEST_CASE ("SharedMemoryChannel no acepta un estado fuera de rango", "[shm][contract]")
+{
+    SharedMemoryChannel channel;
+    REQUIRE (channel.open (kRate, kWindow, kResult));
+
+    HANDLE mapping =
+        OpenFileMappingW (FILE_MAP_ALL_ACCESS, FALSE, widen (channel.getName()).c_str());
+    REQUIRE (mapping != nullptr);
+    auto* base = static_cast<uint8_t*> (MapViewOfFile (mapping, FILE_MAP_ALL_ACCESS, 0, 0, 0));
+
+    // 258 truncado a uint8_t sería 2, "listo".
+    const uint32_t outOfRange = 258, bogusProvider = 7;
+    std::memcpy (base + shm::offset::state, &outOfRange, 4);
+    std::memcpy (base + shm::offset::provider, &bogusProvider, 4);
+    const auto status = channel.readStatus();
+    CHECK (status.state == shm::InferState::failed);
+    CHECK (status.provider == shm::Provider::unknown);
 
     UnmapViewOfFile (base);
     CloseHandle (mapping);

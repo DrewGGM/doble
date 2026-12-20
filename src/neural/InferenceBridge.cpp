@@ -64,7 +64,7 @@ bool InferenceBridge::start (double rate, int maxBlockSize)
     state = ProcessState::starting;
     lastExitMessage.clear();
     lastHeartbeat = 0;
-    nextLaunchMs = 0;
+    launchDelayMs = 0;
     launchAttempts = 0;
     {
         const juce::ScopedLock sl (lock);
@@ -210,9 +210,13 @@ void InferenceBridge::superviseProcess()
     if (! killProcess())
         return;
 
-    // Con resta: el contador de milisegundos da la vuelta cada 49.7 días.
-    if (static_cast<int32_t> (now - nextLaunchMs) < 0)
+    // Se mide lo transcurrido desde el último intento, con resta sin signo: el
+    // contador cuenta desde que arrancó Windows y da la vuelta cada 49.7 días.
+    // Sin un intento previo no hay espera: un instante inicial de 0 haría que,
+    // con Windows encendido entre 24.8 y 49.7 días, no se lanzara nunca.
+    if (now - lastLaunchMs < launchDelayMs)
         return;
+    lastLaunchMs = now;
 
     const auto launch = launchProcess();
     if (launch == Launch::started)
@@ -220,7 +224,7 @@ void InferenceBridge::superviseProcess()
         state = ProcessState::starting;
         lastHeartbeatChangeMs = now;
         // Espera creciente: 1, 2, 4... hasta 10 s entre intentos.
-        nextLaunchMs = now + juce::jmin (kMaxBackoffMs, 1000u << juce::jmin (launchAttempts, 4));
+        launchDelayMs = juce::jmin (kMaxBackoffMs, 1000u << juce::jmin (launchAttempts, 4));
         ++launchAttempts;
         const juce::ScopedLock sl (lock);
         voicePending = pendingVoice != juce::File();
@@ -229,7 +233,7 @@ void InferenceBridge::superviseProcess()
     {
         state =
             launch == Launch::notInstalled ? ProcessState::notInstalled : ProcessState::restarting;
-        nextLaunchMs = now + kRetryNotInstalledMs;
+        launchDelayMs = kRetryNotInstalledMs;
     }
 }
 
@@ -237,7 +241,11 @@ bool InferenceBridge::killProcess()
 {
     // TerminateProcess vuelve antes de que el proceso muera: sin esperar, un
     // latido tardío del viejo se confundiría con el arranque del nuevo. Se
-    // espera a tramos para atender una orden de parar.
+    // espera a tramos para atender una orden de parar. El python.exe del venv
+    // es un lanzador que mete al intérprete en un Job que se cierra con él:
+    // muerto el lanzador, el intérprete cae unos milisegundos después (6 ms
+    // medidos). Queda esa ventana: un latido del viejo en ella pasaría por el
+    // arranque del nuevo, y lo corregiría el plazo de cuelgue.
     if (process.isRunning())
         process.kill();
     for (int waited = 0; process.isRunning() && waited < kStopTimeoutMs; waited += kKillSliceMs)

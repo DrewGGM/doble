@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace mv;
@@ -190,6 +191,57 @@ TEST_CASE ("VoiceEngine procesa bloques mayores que los preparados", "[engine][m
         REQUIRE (std::abs (actual[i] - expected[i]) < 1.0e-5f);
 }
 
+// §4.2: el limitador va después del volumen. Con +12 dB sobre una entrada
+// fuerte, nada sale por encima de −1 dBFS, en ninguno de los dos modos.
+TEST_CASE ("VoiceEngine limita la salida despues del volumen", "[engine][safety]")
+{
+    const float ceiling = juce::Decibels::decibelsToGain (SafetyLimiter::kCeilingDb);
+    for (const float mode : { 0.0f, 1.0f })
+    {
+        VoiceEngine engine;
+        engine.prepare (kSampleRate, 512);
+        EngineParameters params;
+        params.outputGain = juce::Decibels::decibelsToGain (12.0f);
+        params.identityMix = mode;
+
+        auto buffer = makeSine (48128, 220.0f, 0.9f);
+        for (size_t pos = 0; pos < buffer.size(); pos += 512)
+            engine.process (buffer.data() + pos, 512, params);
+
+        for (const float s : buffer)
+            REQUIRE (std::abs (s) <= ceiling + 1.0e-6f);
+    }
+}
+
+// §4.1: nada de lo que corre en el hilo de audio puede lanzar.
+TEST_CASE ("El camino de tiempo real es noexcept", "[engine][rt-safety]")
+{
+    VoiceEngine engine;
+    float* samples = nullptr;
+    STATIC_REQUIRE (noexcept (engine.process (samples, 0, EngineParameters {})));
+    STATIC_REQUIRE (noexcept (engine.reset()));
+    STATIC_REQUIRE (noexcept (engine.getIdentityStream().process (samples, 0)));
+}
+
+// Un NaN del host no llega al estado del motor: sin la limpieza de la
+// entrada, la STFT lo arrastraría N muestras y el limitador silenciaría.
+TEST_CASE ("VoiceEngine deja en cero la entrada no finita", "[engine][safety]")
+{
+    VoiceEngine engine;
+    engine.prepare (kSampleRate, 512);
+
+    auto buffer = makeSine (8192, 220.0f);
+    buffer[3000] = std::numeric_limits<float>::quiet_NaN();
+    buffer[3001] = std::numeric_limits<float>::infinity();
+    for (size_t pos = 0; pos < buffer.size(); pos += 512)
+        engine.process (buffer.data() + pos, 512, EngineParameters {});
+
+    for (const float s : buffer)
+        REQUIRE (std::isfinite (s));
+    REQUIRE_FALSE (engine.hasFailed());
+    REQUIRE_FALSE (engine.hasInputClipped());
+}
+
 TEST_CASE ("VoiceEngine avisa de entrada saturada", "[engine][m2]")
 {
     VoiceEngine engine;
@@ -211,24 +263,31 @@ TEST_CASE ("VoiceEngine avisa de entrada saturada", "[engine][m2]")
 // quedó dentro de la STFT y del camino seco.
 TEST_CASE ("VoiceEngine olvida el audio de antes del panico", "[engine][m2]")
 {
-    VoiceEngine engine;
-    engine.prepare (kSampleRate, 512);
+    // En los dos modos: el Modo Identidad guarda bastante más audio dentro.
+    for (const float mode : { 0.0f, 1.0f })
+    {
+        INFO ("identityMix " << mode);
+        VoiceEngine engine;
+        engine.prepare (kSampleRate, 512);
+        EngineParameters params;
+        params.identityMix = mode;
 
-    auto loud = makeSine (4096, 440.0f, 0.9f);
-    for (size_t pos = 0; pos < loud.size(); pos += 512)
-        engine.process (loud.data() + pos, 512, EngineParameters {});
+        auto loud = makeSine (4096, 440.0f, 0.9f);
+        for (size_t pos = 0; pos < loud.size(); pos += 512)
+            engine.process (loud.data() + pos, 512, params);
 
-    EngineParameters panic;
-    panic.panic = true;
-    std::vector<float> block (512, 0.9f);
-    engine.process (block.data(), 512, panic);
+        EngineParameters panic = params;
+        panic.panic = true;
+        std::vector<float> block (512, 0.9f);
+        engine.process (block.data(), 512, panic);
 
-    std::vector<float> silence (4096, 0.0f);
-    for (size_t pos = 0; pos < silence.size(); pos += 512)
-        engine.process (silence.data() + pos, 512, EngineParameters {});
+        std::vector<float> silence (16384, 0.0f);
+        for (size_t pos = 0; pos < silence.size(); pos += 512)
+            engine.process (silence.data() + pos, 512, params);
 
-    for (const float s : silence)
-        REQUIRE (s == 0.0f);
+        for (const float s : silence)
+            REQUIRE (s == 0.0f);
+    }
 }
 
 // Modo Identidad sin proceso de inferencia (FR-32, FR-36): suena la voz seca
@@ -255,8 +314,13 @@ TEST_CASE ("VoiceEngine cambia de modo con fundido y sin escalones de nivel", "[
     VoiceEngine engine;
     engine.prepare (kSampleRate, 512);
 
-    const std::vector<float> input (96256, 0.25f); // 188 bloques de 512
-    std::vector<float> output = input;
+    // Una rampa lenta: los dos caminos llevan latencias distintas, así que un
+    // cambio sin fundido saltaría (latencia de Identidad − la de Cuerpo) ·
+    // pendiente ≈ 0.03 de golpe. Con 50 ms de fundido el paso es ~1e−5.
+    constexpr float kSlope = 5.0e-6f;
+    std::vector<float> output (96256); // 188 bloques de 512
+    for (size_t t = 0; t < output.size(); ++t)
+        output[t] = kSlope * static_cast<float> (t);
     EngineParameters params;
     for (size_t pos = 0; pos < output.size(); pos += 512)
     {
@@ -264,12 +328,13 @@ TEST_CASE ("VoiceEngine cambia de modo con fundido y sin escalones de nivel", "[
         engine.process (output.data() + pos, 512, params);
     }
 
-    // Con entrada constante, los dos caminos dan el mismo nivel: el cruce no
-    // puede meter escalones. El salto temporal entre latencias es inevitable
-    // y no se mide aquí.
     float biggestStep = 0.0f;
     for (size_t t = 24000; t < output.size(); ++t)
         biggestStep = std::max (biggestStep, std::abs (output[t] - output[t - 1]));
     REQUIRE (biggestStep < 1.0e-3f);
-    REQUIRE (std::abs (output.back() - 0.25f) < 1.0e-4f);
+
+    // Y al final suena el Modo Identidad: la rampa con su latencia.
+    const auto latency = static_cast<size_t> (engine.getIdentityLatencySamples());
+    REQUIRE (std::abs (output.back() - kSlope * static_cast<float> (output.size() - 1 - latency))
+             < 1.0e-4f);
 }

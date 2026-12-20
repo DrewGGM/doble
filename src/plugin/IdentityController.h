@@ -46,6 +46,10 @@ public:
     juce::File getSelectedVoice() const;
     void selectVoice (const juce::File& voice);
 
+    /** Desde setStateInformation, en el hilo que elija el host: la voz del
+        estado recuperado se aplica en el próximo tick del hilo de mensajes. */
+    void voiceRestored() noexcept { voiceRestoredPending = true; }
+
     InferenceBridge::Snapshot getBridgeSnapshot() const { return bridge.getSnapshot(); }
     bool isIdentityMode() const noexcept;
     double getSampleRate() const noexcept { return sampleRate.load(); }
@@ -78,6 +82,7 @@ private:
     int maxBlockSize = 0;
     ChunkLayout preparedLayout;
     bool bridgeStarted = false;
+    std::atomic<bool> voiceRestoredPending { false };
 };
 
 } // namespace mv

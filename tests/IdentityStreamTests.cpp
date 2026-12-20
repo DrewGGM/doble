@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace mv;
@@ -153,6 +154,30 @@ TEST_CASE ("Sin resultados sale la senal seca y nunca silencio", "[identity][n2]
     REQUIRE (stream.getChunksPlayed() > 0);
 }
 
+// Un modelo que devuelve NaN o un estallido no llega a sonar: esos chunks
+// caen a seco y cuentan como perdidos, sin que el limitador tenga que
+// silenciar nada.
+TEST_CASE ("Un resultado no finito o desmedido cae a seco", "[identity][n2]")
+{
+    for (const float gain : { std::numeric_limits<float>::quiet_NaN(),
+                              std::numeric_limits<float>::infinity(), 100.0f })
+    {
+        INFO ("ganancia del modelo " << gain);
+        IdentityStream stream;
+        stream.prepare (testLayout());
+        FakeConverter converter;
+        converter.gain = gain;
+        ChunkWorker worker (stream, converter, kSampleRate, kBlock);
+
+        const auto input = makeSine (48000, 300.0f);
+        const auto output = run (stream, worker, input);
+
+        REQUIRE (maxDelayedError (output, input, static_cast<size_t> (testLayout().latency()), 1.0f)
+                 < 1.0e-6f);
+        REQUIRE (stream.getChunksLost() == stream.getChunksPlayed());
+    }
+}
+
 // FR-35: si la GPU se para un rato, al volver se salta lo atrasado en vez de
 // encolarlo. La latencia después del atasco es la misma que antes.
 TEST_CASE ("Tras un atasco se descarta lo atrasado y no se acumula desfase", "[identity][n2]")
@@ -218,6 +243,54 @@ TEST_CASE ("readInput rechaza una ventana que el anillo ya piso", "[identity][n1
         stream.readInput (testLayout().windowLength(), window.data(), testLayout().windowLength()));
 }
 
+// El margen de readInput es exacto: acepta una ventana que empieza un chunk
+// antes de la vuelta del anillo y rechaza la que empieza una muestra antes.
+// Y ese chunk basta: el audio puede escribir un bloque (nunca mayor que el
+// chunk) sin publicarlo, y aun así la primera muestra copiada sigue intacta.
+TEST_CASE ("readInput acepta justo hasta un chunk antes de la vuelta del anillo", "[identity][n1]")
+{
+    const auto layout = testLayout();
+    IdentityStream stream;
+    stream.prepare (layout);
+
+    // La potencia de 2 que guarda cuatro ventanas, como en IdentityStream.cpp.
+    constexpr int64_t kCapacity = 131072;
+    REQUIRE (kCapacity >= 4 * layout.windowLength());
+    REQUIRE (kCapacity / 2 < 4 * layout.windowLength());
+    const int64_t margin = kCapacity - layout.chunk;
+
+    // Valores distintos en cada posición del anillo y en su siguiente vuelta.
+    const auto valueAt = [] (int64_t at) { return static_cast<float> (at % 4099) / 4099.0f; };
+    std::vector<float> audio (static_cast<size_t> (2 * kCapacity));
+    for (size_t i = 0; i < audio.size(); ++i)
+        audio[i] = valueAt (static_cast<int64_t> (i));
+    stream.process (audio.data(), static_cast<int> (audio.size()));
+
+    const int64_t written = stream.getWrittenPosition();
+    const int64_t oldest = written - margin;
+    float copied = -1.0f;
+
+    REQUIRE (stream.readInput (oldest + 1, &copied, 1));
+    REQUIRE (copied == valueAt (oldest));
+    REQUIRE_FALSE (stream.readInput (oldest, &copied, 1));
+
+    // Un chunk más sin que readInput lo dé por válido: la muestra sigue ahí.
+    std::vector<float> more (static_cast<size_t> (layout.chunk + 1));
+    for (size_t i = 0; i < more.size(); ++i)
+        more[i] = valueAt (written + static_cast<int64_t> (i));
+    stream.process (more.data(), layout.chunk);
+    copied = -1.0f;
+    stream.readInput (oldest + 1, &copied, 1);
+    REQUIRE (copied == valueAt (oldest));
+
+    // La muestra siguiente ya la pisa.
+    stream.process (more.data() + layout.chunk, 1);
+    copied = -1.0f;
+    stream.readInput (oldest + 1, &copied, 1);
+    REQUIRE (copied == valueAt (oldest + kCapacity));
+    REQUIRE (copied != valueAt (oldest));
+}
+
 // Tras un pánico (flush) no vuelve a sonar nada calculado con el audio de
 // antes, y la siguiente petición va sin posición para que el otro lado
 // descarte su caché de F0.
@@ -237,11 +310,18 @@ TEST_CASE ("Tras flush no suena lo de antes y la posicion se vuelve a mandar des
     REQUIRE (converter.lastEnd == static_cast<int64_t> (chunkEnd));
 
     stream.flush();
-    const auto after = run (
-        stream, worker, std::vector<float> (static_cast<size_t> (testLayout().latency()), 0.25f),
-        [] (size_t) { return true; });
+
+    // Lo que el trabajador tenía en camino llega después del flush: se
+    // calculó con el audio de antes y no puede sonar.
+    const std::vector<float> stale (static_cast<size_t> (testLayout().resultLength()), 0.125f);
+    stream.publishResult (1, stale.data());
+
+    const auto afterLength = static_cast<size_t> (testLayout().latency() + testLayout().chunk);
+    const auto after =
+        run (stream, worker, std::vector<float> (afterLength, 0.25f), [] (size_t) { return true; });
     for (const float sample : after)
         REQUIRE ((std::abs (sample) < 1.0e-6f || std::abs (sample - 0.25f) < 1.0e-6f));
+    REQUIRE (std::abs (after.back() - 0.25f) < 1.0e-6f);
 
     run (stream, worker, std::vector<float> (static_cast<size_t> (testLayout().chunk), 0.25f));
     REQUIRE (converter.lastEnd == 0);

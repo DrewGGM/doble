@@ -115,9 +115,14 @@ juce::Array<juce::File> IdentityController::listVoices() const
 
 juce::File IdentityController::getSelectedVoice() const
 {
+    // El nombre viene de un preset, que puede venir de cualquier parte: sólo
+    // vale un .onnx de la biblioteca, nunca una ruta que salga de ella. Uno
+    // que no vale se ignora y sigue sonando la voz que hubiera.
     const auto name = apvts.state.getProperty (kVoiceProperty).toString();
     if (name.isNotEmpty())
-        return getVoicesDirectory().getChildFile (name);
+        return name.containsAnyOf ("\\/:") || ! name.endsWithIgnoreCase (".onnx")
+                   ? juce::File()
+                   : getVoicesDirectory().getChildFile (name);
 
     // Sin elección guardada, la primera de la biblioteca: que suene algo.
     const auto voices = listVoices();
@@ -139,6 +144,8 @@ void IdentityController::timerCallback()
         return;
 
     bridge.setPitch (pitchParam->load());
+    if (voiceRestoredPending.exchange (false))
+        bridge.setVoice (getSelectedVoice());
 
     // Se compara la geometría, no los ms: con bloques grandes, chunks
     // distintos dan la misma y no hace falta reiniciar nada.

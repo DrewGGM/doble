@@ -1,9 +1,23 @@
 #include "ChunkWorker.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 
 namespace mv
 {
+namespace
+{
+/** Lo que el otro proceso devuelva por encima de esto (+12 dBFS) no es voz:
+    es un modelo roto, y mejor suena el seco que un estallido limitado. */
+constexpr float kMaxResultLevel = 4.0f;
+
+bool isPlayable (const std::vector<float>& samples) noexcept
+{
+    return std::all_of (samples.begin(), samples.end(), [] (float s)
+                        { return std::isfinite (s) && std::abs (s) <= kMaxResultLevel; });
+}
+} // namespace
 ChunkWorker::ChunkWorker (IdentityStream& streamToFeed,
                           Converter& converterToUse,
                           double rate,
@@ -63,7 +77,9 @@ bool ChunkWorker::step()
                                               result.data(), layout.resultLength(), timeoutMs);
     const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds> (
         std::chrono::steady_clock::now() - started);
-    if (converted)
+    // Un NaN de doble-infer silenciaría el bloque entero en el limitador, y
+    // por la mezcla también el Modo Cuerpo: ese chunk cae a seco (FR-36).
+    if (converted && isPlayable (result))
     {
         // Sólo las que llegan: un plazo vencido mediría el plazo, no la GPU.
         lastRoundTripMicros.store (static_cast<int> (elapsed.count()), std::memory_order_relaxed);

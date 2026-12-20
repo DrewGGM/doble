@@ -118,7 +118,7 @@ void VoiceModProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (xml->hasTagName (apvts.state.getType()))
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
-            identity.selectVoice (identity.getSelectedVoice());
+            identity.voiceRestored();
         }
 }
 

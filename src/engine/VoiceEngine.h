@@ -91,7 +91,7 @@ private:
     void resetSignalPath() noexcept;
     void fadeInInput (float* samples, int numSamples) noexcept;
     void delayDry (const float* samples, int numSamples) noexcept;
-    void detectInputClip (const float* samples, int numSamples) noexcept;
+    void sanitiseInput (float* samples, int numSamples) noexcept;
 
     StftEngine stft;
     IdentityStream identity;

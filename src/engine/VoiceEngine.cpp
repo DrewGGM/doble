@@ -120,7 +120,7 @@ void VoiceEngine::processChunk (float* samples,
     dryWet.setTargetValue (dryWetTarget);
     identityMix.setTargetValue (params.identityMix);
 
-    detectInputClip (samples, numSamples);
+    sanitiseInput (samples, numSamples);
     fadeInInput (samples, numSamples);
 
     // Los dos modos se procesan siempre: así cambiar de uno a otro es un
@@ -176,16 +176,21 @@ void VoiceEngine::delayDry (const float* samples, int numSamples) noexcept
     }
 }
 
-void VoiceEngine::detectInputClip (const float* samples, int numSamples) noexcept
+void VoiceEngine::sanitiseInput (float* samples, int numSamples) noexcept
 {
+    // Un NaN o un Inf del host se queda en cero: el limitador salvaría la
+    // salida, pero no el estado de la STFT ni el segundo de contexto que
+    // viaja a doble-infer.
+    bool clipped = false;
     for (int i = 0; i < numSamples; ++i)
     {
-        if (std::abs (samples[i]) >= kInputClipLevel)
-        {
-            inputClipped.store (true, std::memory_order_relaxed);
-            return;
-        }
+        if (! std::isfinite (samples[i]))
+            samples[i] = 0.0f;
+        else if (std::abs (samples[i]) >= kInputClipLevel)
+            clipped = true;
     }
+    if (clipped)
+        inputClipped.store (true, std::memory_order_relaxed);
 }
 
 } // namespace mv
