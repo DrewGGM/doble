@@ -34,7 +34,6 @@ void SpectralEnvelope::estimate (const float* magnitudes,
     // de armónicos (que en el cepstrum es un pico en la quefrencia 1/F0). Se
     // conservan los dos extremos para que el cepstrum siga siendo par.
     std::fill (cepstrum.begin() + order + 1, cepstrum.begin() + fftSize - order, 0.0f);
-    std::fill (cepstrum.begin() + fftSize, cepstrum.end(), 0.0f);
 
     // De vuelta al dominio de la frecuencia: la parte real es el log de la
     // envolvente (la imaginaria es nula por la simetría).

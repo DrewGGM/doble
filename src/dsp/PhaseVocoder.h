@@ -54,10 +54,14 @@ public:
 private:
     void analyse (const juce::dsp::Complex<float>* bins, int numBins) noexcept;
     int findPeaks (int numBins) noexcept;
-    void shiftRegion (int peak, int first, int last, int numBins, float pitchRatio) noexcept;
+    /** Devuelve lo que la fase de síntesis del pico se apartaba de la de
+        análisis; resync es la fracción de eso que se corrige en esta trama. */
+    float shiftRegion (
+        int peak, int first, int last, int numBins, float pitchRatio, float resync) noexcept;
 
     float expectedAdvance = 0.0f; // 2π·H/N: lo que avanza la fase de un bin por salto
     bool phaseLocking = true;
+    bool synchronised = true; // la síntesis va con la fase de análisis
 
     std::vector<float> lastPhase;      // fase de análisis de la trama anterior
     std::vector<float> analysisPhase;  // fase de análisis de esta trama

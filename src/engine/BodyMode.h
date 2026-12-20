@@ -25,7 +25,7 @@ namespace mv
         X'        = env' · residual'
 
     Con tono y formantes en 0 la trama sale igual que entró (test 2). Las dos
-    razones se suavizan trama a trama en 20 ms (FR-18), y cada trama de
+    razones se suavizan trama a trama en unos 20 ms (FR-18), y cada trama de
     análisis sale además hacia la UI por SpectrumFifo.
 */
 class BodyMode

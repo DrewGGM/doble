@@ -10,6 +10,13 @@ namespace
 constexpr float kPi = juce::MathConstants<float>::pi;
 constexpr float kTwoPi = juce::MathConstants<float>::twoPi;
 
+/** Al volver a razón 1, cada trama recorta a la mitad lo que la fase de
+    síntesis se aparta de la de análisis; por debajo de kSynchronised ya
+    salen los bins tal cual. Saltar de golpe a la fase de análisis cancelaría
+    a medias los parciales con las tramas que aún se solapan. */
+constexpr float kResyncPerFrame = 0.5f;
+constexpr float kSynchronised = 0.01f; // radianes
+
 /** Lleva una fase al rango [-π, π]. */
 float wrapPhase (float phase) noexcept
 {
@@ -33,6 +40,7 @@ void PhaseVocoder::reset() noexcept
 {
     std::fill (lastPhase.begin(), lastPhase.end(), 0.0f);
     std::fill (synthesisPhase.begin(), synthesisPhase.end(), 0.0f);
+    synchronised = true;
 }
 
 void PhaseVocoder::process (juce::dsp::Complex<float>* bins, int numBins, float pitchRatio) noexcept
@@ -42,7 +50,8 @@ void PhaseVocoder::process (juce::dsp::Complex<float>* bins, int numBins, float 
     // Sin desplazamiento los bins salen tal cual, y la fase de síntesis se
     // engancha a la de análisis: cuando el tono empiece a moverse, lo hará
     // desde la fase real de la voz y no desde una acumulada aparte.
-    if (pitchRatio == 1.0f)
+    const bool shifting = pitchRatio != 1.0f;
+    if (! shifting && synchronised)
     {
         std::copy (analysisPhase.begin(), analysisPhase.begin() + numBins, synthesisPhase.begin());
         return;
@@ -50,14 +59,18 @@ void PhaseVocoder::process (juce::dsp::Complex<float>* bins, int numBins, float 
 
     std::fill (shifted.begin(), shifted.begin() + numBins, juce::dsp::Complex<float> {});
     const int numPeaks = findPeaks (numBins);
+    const float resync = shifting ? 0.0f : kResyncPerFrame;
+    float worstError = 0.0f;
     for (int i = 0; i < numPeaks; ++i)
     {
         const int peak = peaks[static_cast<size_t> (i)];
         const int first = i == 0 ? 0 : (peaks[static_cast<size_t> (i - 1)] + peak) / 2 + 1;
         const int last =
             i + 1 == numPeaks ? numBins : (peak + peaks[static_cast<size_t> (i + 1)]) / 2 + 1;
-        shiftRegion (peak, first, last, numBins, pitchRatio);
+        worstError =
+            std::max (worstError, shiftRegion (peak, first, last, numBins, pitchRatio, resync));
     }
+    synchronised = ! shifting && worstError < kSynchronised;
 
     // Lo que sonó en cada bin es de donde parte la fase en la trama siguiente.
     for (size_t j = 0; j < static_cast<size_t> (numBins); ++j)
@@ -104,21 +117,25 @@ int PhaseVocoder::findPeaks (int numBins) noexcept
     return found;
 }
 
-void PhaseVocoder::shiftRegion (
-    int peak, int first, int last, int numBins, float pitchRatio) noexcept
+float PhaseVocoder::shiftRegion (
+    int peak, int first, int last, int numBins, float pitchRatio, float resync) noexcept
 {
     // La región entera del pico se traslada sin estirarla: el lóbulo de la
     // ventana sigue igual de ancho, y un parcial sigue siendo un parcial. El
     // desplazamiento en bins es entero; lo que falta hasta la frecuencia
     // exacta lo pone el avance de fase.
+    // Se redondea el desplazamiento, no el destino: así el lóbulo queda a
+    // menos de medio bin de la frecuencia que marca la fase.
     const auto p = static_cast<size_t> (peak);
     const float target = trueFrequency[p] * pitchRatio;
-    const int destination = juce::roundToInt (target);
+    const int offset = juce::roundToInt (target - trueFrequency[p]);
+    const int destination = peak + offset;
     if (destination < 0 || destination >= numBins)
-        return;
-    const int offset = destination - peak;
-    const float peakPhase =
+        return 0.0f;
+    float peakPhase =
         wrapPhase (synthesisPhase[static_cast<size_t> (destination)] + expectedAdvance * target);
+    const float peakError = wrapPhase (analysisPhase[p] - peakPhase);
+    peakPhase += resync * peakError;
 
     for (int k = std::max (first, -offset); k < std::min (last, numBins - offset); ++k)
     {
@@ -128,11 +145,14 @@ void PhaseVocoder::shiftRegion (
         // Con bloqueo, cada bin conserva respecto al pico la fase que tenía en
         // la entrada (Laroche & Dolson). Sin él, cada uno acumula la suya y la
         // relación entre vecinos se pierde: la phasiness.
-        const float phase =
+        float phase =
             phaseLocking ? peakPhase + analysisPhase[source] - analysisPhase[p]
                          : synthesisPhase[j] + expectedAdvance * trueFrequency[source] * pitchRatio;
+        if (! phaseLocking)
+            phase += resync * wrapPhase (analysisPhase[source] - phase);
         shifted[j] += std::polar (magnitude[source], phase);
     }
+    return std::abs (peakError);
 }
 
 } // namespace mv

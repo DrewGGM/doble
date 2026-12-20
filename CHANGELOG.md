@@ -10,12 +10,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Conmutador de trama N = 1024 / 2048 (`fftSize`, ADR-003) con el audio en marcha y la latencia
   nueva declarada al host.
 - Medido: con N = 2048 las formantes se mueven de forma menos completa en voces de 120 y 200 Hz
-  (ADR-010); un bloque cuesta el 5.4 % de su presupuesto en el p99.
+  (ADR-010); un bloque cuesta del 5 al 9 % de su presupuesto en el p99.
 
 ### Añadido — 2026-12-20 · M4, el tono
 - `PhaseVocoder`: desplazamiento de tono sobre el residuo, llevando cada pico con su región a su
   frecuencia nueva, con bloqueo de fase por picos (parámetro `phaseLocking` para el A/B). El tono
-  se suaviza trama a trama en 20 ms.
+  se suaviza trama a trama en 20 ms y, al volver a 0, la fase recupera la de la voz poco a poco.
+- Arreglado tras la revisión: el desplazamiento entero de cada pico se redondeaba mal (el lóbulo
+  podía quedar a casi un bin), el suavizado de 20 ms se quedaba en un paso con N = 2048, el
+  detector de F0 diezma a tasas altas en vez de agrandar su FFT y no extrapola la parábola en el
+  borde de la búsqueda.
 - Test 3 del blueprint (220 Hz +12 st → 440 ± 2 Hz) y la prueba de que el tono no arrastra las
   formantes.
 

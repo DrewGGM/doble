@@ -80,13 +80,21 @@ TEST_CASE ("PitchDetector da lo mismo con cualquier tamano de bloque", "[pitch][
         REQUIRE (detect (voice, kTestSampleRate, block) == reference);
 }
 
-TEST_CASE ("PitchDetector cubre dos periodos del F0 mas grave a cualquier tasa", "[pitch][m3]")
+// A tasas altas analiza diezmado: la misma trama de 2048 (y su FFT) a
+// cualquier tasa, y sigue midiendo del F0 más grave al más agudo.
+TEST_CASE ("PitchDetector mide igual a tasas altas sin agrandar la trama", "[pitch][m3]")
 {
-    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+    for (const double rate : { 88200.0, 96000.0, 192000.0 })
     {
         PitchDetector detector;
         detector.prepare (rate);
-        REQUIRE (detector.getFrameSize() >= 2.0 * rate / PitchDetector::kMinF0Hz);
+        CHECK (detector.getFrameSize() == 2048);
+        for (const float f0 : { 65.0f, 440.0f })
+        {
+            INFO (f0 << " Hz a " << rate << " Hz");
+            const auto signal = sine (static_cast<size_t> (rate / 2), f0, 0.3f, rate);
+            CHECK (std::abs (detect (signal, rate) - f0) < 0.005f * f0);
+        }
     }
 }
 

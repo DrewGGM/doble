@@ -26,8 +26,8 @@ namespace mv
     secas confunde a menudo F0 con F0/2. La autocorrelación se calcula por
     FFT y la posición del pico se afina con una parábola.
 
-    Hoy sólo alimenta la lectura de F0 de la UI (FR-25). El aliento y el
-    jitter de M6 lo usarán; el motor no.
+    Hoy sólo alimenta la lectura de F0 de la UI (FR-25): el procesado de la
+    voz no depende de él (FR-12).
 */
 class PitchDetector
 {
@@ -39,7 +39,8 @@ public:
         tono (susurro, silencio, ruido). Ajústalo con tu propia voz. */
     static constexpr float kClarityThreshold = 0.35f;
 
-    /** Reserva todo. La trama cubre al menos dos periodos de kMinF0Hz. */
+    /** Reserva todo. La trama cubre al menos dos periodos de kMinF0Hz a la
+        tasa de análisis (la del host, diezmada a unos 48 kHz). */
     void prepare (double sampleRate);
     void reset() noexcept;
 
@@ -60,7 +61,9 @@ private:
     void analyse() noexcept;
     int findPeriodPeak() const noexcept;
 
-    double sampleRate = 0.0;
+    double sampleRate = 0.0; // la de análisis, tras diezmar
+    int decimation = 1;      // se analiza una muestra de cada `decimation`
+    int skip = 0;            // muestras que faltan por saltar
     int frameSize = 0;
     int minLag = 0;
     int maxLag = 0;

@@ -1,6 +1,7 @@
 #include "BodyMode.h"
 
 #include <algorithm>
+#include <cmath>
 #include <complex>
 
 namespace mv
@@ -26,8 +27,14 @@ void BodyMode::prepare (double sampleRate, int fftOrder)
     envelope->prepare();
     vocoder.prepare (stft->getFftSize(), stft->getHopSize());
     pitchDetector.prepare (sampleRate);
-    pitch.reset (sampleRate / stft->getHopSize(), EngineParameters::kSmoothingSeconds);
-    formant.reset (sampleRate / stft->getHopSize(), EngineParameters::kSmoothingSeconds);
+    // Las razones avanzan una vez por trama, y SmoothedValue redondea los
+    // pasos hacia abajo: con N = 2048 los 20 ms serían un solo paso. Se
+    // redondea hacia arriba, a un número entero de tramas.
+    const double framesPerSecond = sampleRate / stft->getHopSize();
+    const double ramp =
+        std::ceil (EngineParameters::kSmoothingSeconds * framesPerSecond) / framesPerSecond;
+    pitch.reset (framesPerSecond, ramp);
+    formant.reset (framesPerSecond, ramp);
 
     const auto numBins = static_cast<size_t> (stft->getNumBins());
     magnitudes.assign (numBins, 0.0f);

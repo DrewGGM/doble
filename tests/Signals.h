@@ -5,6 +5,8 @@
     envolvente, del detector de F0 y del motor.
 */
 
+#include "dsp/PitchDetector.h"
+
 #include <juce_dsp/juce_dsp.h>
 
 #include <algorithm>
@@ -96,6 +98,26 @@ magnitudesAt (const std::vector<float>& signal, size_t start, int fftOrder)
     for (size_t k = 0; k < magnitudes.size(); ++k)
         magnitudes[k] = std::hypot (data[2 * k], data[2 * k + 1]);
     return magnitudes;
+}
+
+/** El F0 más alejado de `expected` entre todos los análisis del detector a
+    partir de la muestra `from`: un test de tono mira cada trama, no sólo la
+    última. */
+inline float worstF0 (const std::vector<float>& signal, size_t from, float expected)
+{
+    PitchDetector detector;
+    detector.prepare (kTestSampleRate);
+    const auto hop = static_cast<size_t> (detector.getFrameSize() / 2);
+    detector.process (signal.data(), static_cast<int> (from));
+
+    float worst = expected;
+    for (size_t pos = from; pos + hop <= signal.size(); pos += hop)
+    {
+        detector.process (signal.data() + pos, static_cast<int> (hop));
+        if (std::abs (detector.getF0() - expected) > std::abs (worst - expected))
+            worst = detector.getF0();
+    }
+    return worst;
 }
 
 /** Frecuencia del máximo de un espectro entre dos frecuencias. */

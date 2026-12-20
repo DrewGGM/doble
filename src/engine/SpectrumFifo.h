@@ -41,8 +41,8 @@ public:
                 v->assign (static_cast<size_t> (maxBins), 0.0f);
     }
 
-    /** Hilo de audio. false si la UI va atrasada y la trama se descartó. */
-    bool push (const float* spectrum,
+    /** Hilo de audio. Si la UI va atrasada, la trama se descarta. */
+    void push (const float* spectrum,
                const float* envelope,
                const float* shiftedEnvelope,
                int numBins,
@@ -50,20 +50,21 @@ public:
                float pitchRatio) noexcept
     {
         if (fifo.getFreeSpace() == 0)
-            return false;
+            return;
 
         const auto scope = fifo.write (1);
         auto& frame = frames[static_cast<size_t> (scope.startIndex1)];
-        frame.numBins = std::min (numBins, static_cast<int> (frame.spectrum.size()));
+        frame.numBins = numBins;
         frame.f0 = f0;
         frame.pitchRatio = pitchRatio;
         std::copy (spectrum, spectrum + frame.numBins, frame.spectrum.begin());
         std::copy (envelope, envelope + frame.numBins, frame.envelope.begin());
         std::copy (shiftedEnvelope, shiftedEnvelope + frame.numBins, frame.shiftedEnvelope.begin());
-        return true;
     }
 
-    /** Hilo de la UI: vacía la cola y copia la trama más reciente en out.
+    /** Hilo de la UI: vacía la cola y copia en out la última trama que entró
+        en ella. Con la cola llena el audio descarta las nuevas, así que esa
+        trama tiene como mucho un periodo de refresco de la UI de retraso.
         false si no había ninguna nueva. */
     bool pullLatest (Frame& out)
     {

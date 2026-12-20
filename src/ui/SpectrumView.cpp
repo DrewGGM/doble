@@ -36,8 +36,6 @@ SpectrumView::SpectrumView (VoiceModProcessor& p)
     startTimerHz (kRefreshHz);
 }
 
-SpectrumView::~SpectrumView() { stopTimer(); }
-
 void SpectrumView::timerCallback()
 {
     if (processor.getEngine().getSpectrum().pullLatest (frame))
@@ -126,8 +124,6 @@ void SpectrumView::paint (juce::Graphics& g)
 
     const auto sampleRate = static_cast<float> (processor.getIdentity().getSampleRate());
     const float binHz = sampleRate / static_cast<float> (2 * (frame.numBins - 1));
-    if (binHz <= 0.0f)
-        return;
 
     g.setColour (kInk.withAlpha (kSpectrumAlpha));
     g.strokePath (curve (frame.spectrum, binHz), juce::PathStrokeType (kThinWidth));

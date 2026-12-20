@@ -22,7 +22,7 @@ class SpectrumView : public juce::Component, private juce::Timer
 {
 public:
     explicit SpectrumView (VoiceModProcessor&);
-    ~SpectrumView() override;
+    ~SpectrumView() override = default;
 
     SpectrumView (const SpectrumView&) = delete;
     SpectrumView& operator= (const SpectrumView&) = delete;

@@ -171,8 +171,8 @@ eso el orden por defecto es 60 (ADR-010). Con tres formantes a 700, 1800 y 2900 
 marcadores caen a menos de 100 Hz de cada una. El detector de F0 mide un seno de 65 a 490 Hz a
 menos del 0.5 % y no se va a la octava con una voz de formante en 800 Hz.
 
-Con N = 1024 y orden 60 la envolvente junta dos formantes a menos de unos 500 Hz (700 y
-1200 Hz salen como un solo pico en 844): lo verás en la «a».
+Con N = 1024 y orden 60 la envolvente funde dos formantes a 500 Hz la una de la otra (700 y
+1200 Hz dan un primer pico en 844): lo verás en la «a».
 
 **Efecto del orden cepstral:** *(prueba 20, 40, 80 y describe qué cambia)*
 
@@ -190,9 +190,11 @@ Con N = 1024 y orden 60 la envolvente junta dos formantes a menos de unos 500 Hz
 *Medido por los tests (2026-12-20):* la primera versión estiraba el espectro bin a bin, como el
 phase vocoder de los libros, y un seno de 220 Hz subido una octava salía latiendo a la frecuencia
 de las tramas: el detector medía 63 Hz. Estirar el espectro estira el lóbulo de la ventana, que es
-como acortarla. Llevar cada pico con su región a su sitio nuevo lo quita: el seno desplazado varía
-menos de 1 dB de amplitud. Con una voz de formantes en 900 y 2200 Hz, el tono ×0.75 o ×1.5 deja
-los armónicos nuevos sobre la envolvente original (a menos de 5 dB), no sobre la desplazada.
+como acortarla. Llevar cada pico con su región a su sitio nuevo lo quita: el seno desplazado sale
+con más del 98 % de su energía a ±30 Hz de su frecuencia. Sin bloqueo de fase la energía cae en su
+sitio, pero alguna trama late tanto que el detector mide la octava de abajo: eso es la phasiness.
+Con una voz de formantes en 900 y 2200 Hz, el tono ×0.75 o ×1.5 deja los armónicos nuevos sobre la
+envolvente original (desviación típica de menos de 5 dB), no sobre la desplazada.
 
 ---
 
@@ -214,14 +216,16 @@ El momento de la verdad. Con `pitchShift` a −5 st:
 **Observaciones:**
 
 *Medido por los tests (2026-12-20), para decidir con datos además de con el oído:* el test 4 pasa
-con N = 1024 y con N = 2048 (voz de 150 Hz, formante de 800 Hz subido una octava: pico en 1594 y
-1641 Hz). Pero con N = 2048 y F0 = 120 Hz el pico cae en 1125 Hz, y con F0 = 200 Hz en 1688. La
+con N = 1024 y con N = 2048 (voz de 150 Hz, formante de 800 Hz subido una octava: pico en 1641 Hz
+con las dos). Pero con N = 2048 y F0 = 120 Hz el pico cae en 1125 Hz, y con F0 = 200 Hz en 1688
+(las cifras salen del test oculto `[medida]`). La
 envolvente de orden 60 alisa sobre unos 800 Hz y no llega a la punta de un formante agudo; esa
 punta se queda en el residuo, y el residuo no se mueve con las formantes. Con N = 2048 los
 armónicos se resuelven mejor y esa punta pesa más. Es decir: 2048 separa mejor los armónicos de
 una voz grave (bueno para el tono) y mueve las formantes de forma menos completa (malo para la
-tesis). Un bloque de 512 muestras cuesta 578 µs en el p99 con los dos modos procesando, el 5.4 %
-del presupuesto, con cualquiera de las dos N.
+tesis). Un bloque de 512 muestras cuesta en el p99 de 571 a 667 µs con N = 1024 y de 578 a
+922 µs con N = 2048 (test oculto `[perf]`, en esta máquina compartida): del 5 al 9 % del
+presupuesto.
 
 ---
 

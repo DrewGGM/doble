@@ -9,8 +9,8 @@ namespace mv
     EL FILTRO — la envolvente espectral que impone el tracto vocal.
 
     Acústica, para que el código signifique algo:
-    la envolvente es la curva suave que envuelve los picos del espectro. Sus
-    máximos son las formantes (F1, F2, F3...), y las formantes son lo que
+    la envolvente es la forma suave del espectro, sin el peine de armónicos.
+    Sus máximos son las formantes (F1, F2, F3...), y las formantes son lo que
     distingue una "a" de una "i" — y también lo que hace que una voz suene
     grande o pequeña, porque su posición depende directamente de la longitud
     del tracto vocal (≈17 cm en un hombre adulto, ≈14.5 cm en una mujer, de
@@ -20,10 +20,11 @@ namespace mv
     filtro pasa-bajos (liftrado). El cepstrum separa la estructura fina
     —los armónicos, que varían rápido en frecuencia— de la estructura
     gruesa —la envolvente, que varía lento—. Quedarse con los primeros
-    ~40 coeficientes deja la envolvente y descarta los armónicos.
+    coeficientes (60 por defecto, ADR-010) deja la envolvente y descarta los
+    armónicos.
 
     El compromiso del orden: bajo alisa demasiado y pierde formantes; alto
-    empieza a capturar armónicos y contamina el residuo. 40 es el punto de
+    empieza a capturar armónicos y contamina el residuo. 60 es el punto de
     partida, no un dogma — muévelo y escucha.
 
     La curva que sale es la media del espectro en escala logarítmica, no su

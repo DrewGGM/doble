@@ -528,9 +528,9 @@ a la pantalla.
 ### Decisión
 - **Orden cepstral 60 por defecto, no 40** (FR-7). El suavizado cepstral es una convolución
   circular sobre el espectro par, así que la imagen de un formante al otro lado de 0 Hz tira de
-  él hacia abajo. Medido con un tren de impulsos por un resonador: con 40, el pico de la
-  envolvente cae un bin (47 Hz a N = 1024) por debajo de formantes de 500, 800 y 1600 Hz; con 60,
-  a menos de un bin para F0 de 100 a 250 Hz y formantes de 500 a 2500 Hz. 60 sigue por debajo
+  él hacia abajo. Medido con un tren de impulsos por un resonador (test oculto `[medida]`): con
+  40, el pico de la envolvente cae un bin (47 Hz a N = 1024) por debajo de formantes de 500, 800
+  y 1600 Hz; con 60, a menos de un bin para F0 de 100 a 250 Hz y formantes de 500 a 2500 Hz. 60 sigue por debajo
   de la quefrencia del armónico más agudo que se detecta (F0 = 500 Hz son 96 muestras a 48 kHz).
   El orden es un parámetro (`cepstralOrder`, 10 a 100) para el experimento del cuaderno.
 - **F0 por el método de McLeod** (NSDF): autocorrelación por FFT normalizada por la energía de los
@@ -541,10 +541,14 @@ a la pantalla.
   residuo, y cada uno se lleva con su región (hasta medio camino de sus vecinos) al bin más cercano
   a su frecuencia real por la razón; la fracción que falta la pone el avance de fase. Con bloqueo,
   los bins de la región conservan respecto al pico la fase que tenían; sin él (el A/B de M4,
-  parámetro `phaseLocking`), cada bin acumula la suya. Con razón exactamente 1 los bins no se
-  tocan.
+  parámetro `phaseLocking`), cada bin acumula la suya. Se redondea el desplazamiento, no el
+  destino, para que el lóbulo quede a menos de medio bin de la frecuencia que marca la fase. Con
+  razón exactamente 1 los bins no se tocan; al volver a 1, cada trama corrige la mitad de lo que
+  la fase sintetizada se aparta de la de análisis hasta que queda a menos de 0.01 rad, para no
+  cancelar a medias los parciales con las tramas que aún se solapan.
 - **Formantes**: la envolvente de la trama se reescala con `SpectralEnvelope::warp` y multiplica
-  al residuo ya desplazado. Tono y formantes se suavizan trama a trama en 20 ms.
+  al residuo ya desplazado. Tono y formantes se suavizan trama a trama durante el número entero
+  de tramas que cubre 20 ms (4 con N = 1024, 2 con N = 2048).
 - **Trama N = 1024 / 2048** (el conmutador de ADR-003): parámetro `fftSize`. Un cambio lo aplica
   el temporizador del controlador en el hilo de mensajes, con el procesado suspendido; el proceso
   de inferencia sigue en marcha porque la geometría del Modo Identidad no cambia.
@@ -557,11 +561,12 @@ a la pantalla.
 **Positivas:** la envolvente que se dibuja es la que procesa el motor (ADR-002); el análisis corre
 también en Modo Identidad, así que el F0 detectado sirve para acercar el tono previo (FR-42).
 
-**Negativas:** a N = 1024 dos formantes vecinas se empujan hasta unos 100 Hz; los marcadores son
-aproximados, como dice FR-26. La envolvente de orden 60 alisa sobre unos 800 Hz: lo que no
+**Negativas:** a N = 1024 dos formantes vecinas se empujan hasta unos 100 Hz (700, 1800 y
+2900 Hz), y a 500 Hz de distancia se funden en un pico (700 y 1200 Hz dan uno en 844); los
+marcadores son aproximados, como dice FR-26. La envolvente de orden 60 alisa sobre unos 800 Hz: lo que no
 alcanza de un formante agudo se queda en el residuo y no se mueve con las formantes. Con
-N = 1024 apenas se nota; con N = 2048, que resuelve mejor los armónicos, el test 4 mide el pico
-en 1125 Hz en vez de 1600 para F0 = 120 Hz, y en 1688 para F0 = 200 Hz.
+N = 1024 apenas se nota; con N = 2048, que resuelve mejor los armónicos, el pico del test 4 cae en
+1125 Hz en vez de 1600 para F0 = 120 Hz, y en 1688 para F0 = 200 Hz (test oculto `[medida]`).
 
 ### Alternativas consideradas
 1. **Envolvente verdadera (*true envelope*) o LPC.** Siguen mejor los picos, pero iteran o pueden

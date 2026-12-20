@@ -565,12 +565,14 @@ formantes independientes (M5). Ya no bloquean nada. Dos razones para hacerlos ig
 - [x] `PhaseVocoder` sobre el residuo, con avance de fase corregido y bloqueo de fase por picos
       (FR-9): cada pico se traslada con su región a su frecuencia nueva (ADR-010). Parámetro
       `phaseLocking` para el A/B. Tests: con razón 1 los bins salen intactos; un seno desplazado
-      de ×0.5 a ×2 mide su frecuencia nueva a menos del 0.5 %, con y sin bloqueo; con bloqueo su
-      amplitud varía menos de 1 dB; el silencio sigue en silencio.
+      de ×0.5 a ×2 mide su frecuencia nueva a menos del 0.5 % en cada trama (con bloqueo) y sale
+      puro, con más del 98 % de su energía a ±30 Hz de ella; al volver a razón 1 no hay hueco de
+      más de 1 dB y la salida vuelve a ser la entrada; el silencio sigue en silencio.
 - [x] Test 3 del blueprint: un seno de 220 Hz con +12 st mide 440 ± 2 Hz a la salida del motor.
 - [x] El tono mueve la fuente y deja las formantes (FR-9, FR-13): con F0 de 120 a 200 Hz y el
-      tono ×0.75 o ×1.5, los armónicos nuevos siguen la envolvente original a menos de 5 dB, y a
-      más del doble de eso la envolvente desplazada con el tono.
+      tono ×0.75 o ×1.5, los armónicos nuevos se apartan de la envolvente original con una
+      desviación típica de menos de 5 dB, y de la envolvente desplazada con el tono, con más del
+      doble.
 - [ ] Cómo suena: la phasiness, el A/B del bloqueo y las oclusivas — **pendiente de
       verificación manual** (oído).
 
@@ -581,17 +583,20 @@ formantes independientes (M5). Ya no bloquean nada. Dos razones para hacerlos ig
       800 Hz y +12 st de formantes da el pico de la envolvente en 1600 ± 50 Hz y el mismo F0, con
       N = 1024 y con N = 2048.
 - [x] Tono y formantes a la vez, cada uno por su lado: con el tono ×0.75 y las formantes ×1.5,
-      los armónicos nuevos siguen la envolvente desplazada a menos de 5 dB.
+      los armónicos nuevos se apartan de la envolvente desplazada con una desviación típica de
+      menos de 5 dB, y de la original con más del doble.
 - [x] Conmutador de trama N = 1024 / 2048 (ADR-003, FR-5): se cambia con el audio en marcha
       desde el hilo de mensajes y el host recibe la latencia nueva (test). Con N = 2048 y todo
       neutro el motor sigue devolviendo la entrada, 2048 muestras después.
-- [x] Coste medido en esta máquina (test oculto `[perf]`): p99 de 578 µs por bloque de 512 a
-      48 kHz con los dos modos procesando, el 5.4 % del presupuesto, con N = 1024 y 2048.
+- [x] Coste medido en esta máquina, compartida con otros procesos (test oculto `[perf]`, Modo
+      Cuerpo con tono y formantes más el anillo del Modo Identidad, sin inferencia): p99 de 571 a
+      667 µs por bloque de 512 a 48 kHz con N = 1024 y de 578 a 922 µs con N = 2048, del 5 al
+      9 % del presupuesto de 10.7 ms.
 - [ ] Qué combinación suena más creíble, y si N = 2048 se queda por defecto con tu voz grave (el
       punto de decisión de ADR-003) — **pendiente de verificación manual** (oído). Dato para
       decidir: con N = 2048 los armónicos de una voz grave se resuelven mejor, pero lo que la
       envolvente no alcanza de un formante agudo se queda en el residuo y no se mueve; con
-      F0 = 120 Hz el test 4 mide el pico en 1125 Hz en vez de 1600 (dsp-notes, M5).
+      F0 = 120 Hz el pico del test 4 cae en 1125 Hz en vez de 1600 (test oculto `[medida]`).
 
 ### M7 — Cuaderno y cierre · 3 días
 

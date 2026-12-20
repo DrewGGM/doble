@@ -11,13 +11,19 @@ namespace
 /** McLeod: el periodo es el primer máximo que llega a esta fracción del
     más alto. Con 1.0 ganarían a menudo los múltiplos del periodo. */
 constexpr float kKeyMaximumFraction = 0.9f;
+
+/** Por encima de esta tasa se analiza una muestra de cada D: la trama y su
+    FFT no crecen con la tasa (a 192 kHz serían de 16384 puntos en la pila
+    del hilo de audio), y para F0 basta con lo que hay por debajo de 12 kHz. */
+constexpr double kAnalysisRate = 48000.0;
 } // namespace
 
 void PitchDetector::prepare (double rate)
 {
-    sampleRate = rate;
-    minLag = static_cast<int> (std::floor (rate / kMaxF0Hz));
-    maxLag = static_cast<int> (std::ceil (rate / kMinF0Hz));
+    decimation = std::max (1, static_cast<int> (std::round (rate / kAnalysisRate)));
+    sampleRate = rate / decimation;
+    minLag = static_cast<int> (std::floor (sampleRate / kMaxF0Hz));
+    maxLag = static_cast<int> (std::ceil (sampleRate / kMinF0Hz));
 
     // La NSDF de un retardo τ compara W − τ muestras: con W ≥ 2·τ siempre se
     // compara al menos un periodo entero.
@@ -37,6 +43,7 @@ void PitchDetector::reset() noexcept
 {
     std::fill (history.begin(), history.end(), 0.0f);
     filled = 0;
+    skip = 0;
     f0 = 0.0f;
     clarity = 0.0f;
 }
@@ -45,15 +52,17 @@ void PitchDetector::process (const float* samples, int numSamples) noexcept
 {
     const int hop = frameSize / 2;
 
-    while (numSamples > 0)
+    for (int i = 0; i < numSamples; ++i)
     {
-        const int count = std::min (numSamples, hop - filled);
-        std::copy (samples, samples + count, history.begin() + (frameSize - hop) + filled);
-        samples += count;
-        numSamples -= count;
-        filled += count;
+        if (skip > 0)
+        {
+            --skip;
+            continue;
+        }
+        skip = decimation - 1;
+        history[static_cast<size_t> (frameSize - hop + filled)] = samples[i];
 
-        if (filled == hop)
+        if (++filled == hop)
         {
             analyse();
             std::copy (history.begin() + hop, history.end(), history.begin());
@@ -98,11 +107,14 @@ void PitchDetector::analyse() noexcept
     }
 
     // Parábola por el pico y sus vecinos: precisión de fracción de muestra.
+    // Sólo si es un máximo de verdad; en el borde de la búsqueda (minLag o
+    // maxLag) la curva puede seguir subiendo y la parábola se iría lejos.
     const float before = nsdf[static_cast<size_t> (peak - 1)];
     const float at = nsdf[static_cast<size_t> (peak)];
     const float after = nsdf[static_cast<size_t> (peak + 1)];
     const float curvature = before - 2.0f * at + after;
-    const float shift = curvature < 0.0f ? 0.5f * (before - after) / curvature : 0.0f;
+    const bool interior = at >= before && at >= after && curvature < 0.0f;
+    const float shift = interior ? 0.5f * (before - after) / curvature : 0.0f;
 
     clarity = std::clamp (at, 0.0f, 1.0f);
     f0 = clarity >= kClarityThreshold
