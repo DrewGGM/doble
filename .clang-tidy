@@ -1,0 +1,48 @@
+# Blueprint §4.4: cppcoreguidelines-* y performance-*, como errores en CI.
+#
+# Desactivadas, cada una con su razón:
+#   pro-bounds-pointer-arithmetic  el audio llega como float* + longitud (API
+#                                  del host y de JUCE); recorrerlo es aritmética
+#                                  de punteros por definición.
+#   pro-bounds-constant-array-index  mismo motivo con índices calculados.
+#   pro-type-reinterpret-cast     juce::dsp::FFT trabaja sobre float[2N] que se
+#                                  lee como Complex<float>[N]; JUCE hace lo mismo.
+#   avoid-magic-numbers           duplica readability-magic-numbers, que se
+#                                  configura abajo.
+#   macro-usage, pro-type-vararg,
+#   avoid-do-while                los generan las macros de JUCE (jassert,
+#                                  JUCE_DECLARE_NON_COPYABLE...).
+#   owning-memory                 la API de JUCE exige devolver punteros crudos
+#                                  propietarios (createEditor, createPluginFilter).
+#   non-private-member-variables-in-classes  `apvts` público es el idioma
+#                                  estándar de JUCE para que el editor se enganche.
+Checks: >
+    -*,
+    cppcoreguidelines-*,
+    performance-*,
+    readability-magic-numbers,
+    -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+    -cppcoreguidelines-pro-bounds-constant-array-index,
+    -cppcoreguidelines-pro-type-reinterpret-cast,
+    -cppcoreguidelines-avoid-magic-numbers,
+    -cppcoreguidelines-macro-usage,
+    -cppcoreguidelines-pro-type-vararg,
+    -cppcoreguidelines-avoid-do-while,
+    -cppcoreguidelines-owning-memory,
+    -cppcoreguidelines-non-private-member-variables-in-classes
+
+WarningsAsErrors: '*'
+
+# Solo el código del producto (src/). Ni JUCE, ni Catch2, ni los tests,
+# cuyas señales de prueba son literales a propósito.
+HeaderFilterRegex: '.*[/\\]src[/\\].*'
+
+CheckOptions:
+    - key: readability-magic-numbers.IgnoredFloatingPointValues
+      value: '0.5;1.0;2.0;10.0;20.0;100.0;0.01;0.001;1000.0'
+    - key: readability-magic-numbers.IgnoredIntegerValues
+      value: '1;2;3;4;8;10;12;16;100;1000'
+    - key: readability-magic-numbers.IgnorePowersOf2IntegerValues
+      value: true
+    - key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor
+      value: true

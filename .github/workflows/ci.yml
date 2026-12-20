@@ -8,12 +8,24 @@ on:
 
 # Windows únicamente: es el único objetivo del proyecto (PRD, non-goals).
 # No hay matriz de macOS/Linux a propósito — una CI que falla en plataformas
-# que no te importan es ruido que acabas ignorando.
+# que no te importan es ruido que acabas ignorando. La única excepción es el
+# formato, que no depende del sistema y en Linux arranca en segundos.
 
 jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Versión fijada: dos versiones de clang-format formatean distinto y la
+      # CI no puede depender de cuál traiga la imagen.
+      - name: clang-format --dry-run
+        run: >
+          pipx run --spec clang-format==19.1.1 clang-format --dry-run --Werror
+          $(git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h')
+
   build-and-test:
     runs-on: windows-latest
-
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,18 +52,47 @@ jobs:
           path: |
             build/ModuladorVoz_artefacts/Release/VST3/**
             build/ModuladorVoz_artefacts/Release/Standalone/**
-          if-no-files-found: warn
+          if-no-files-found: error
 
-  # pluginval se activa cuando el motor haga algo (M2 en adelante).
-  # Ahora mismo validaría un passthrough vacío y daría una falsa sensación
-  # de seguridad.
-  #
-  # validate:
-  #   needs: build-and-test
-  #   runs-on: windows-latest
-  #   steps:
-  #     - name: pluginval --strictness-level 10
-  #       run: |
-  #         curl -L -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip
-  #         7z x pluginval.zip
-  #         ./pluginval.exe --strictness-level 10 --validate-in-process --output-dir "." "build/.../ModuladorVoz.vst3"
+  # Blueprint §4.4: AddressSanitizer en Debug. El entorno de MSVC hace falta
+  # para que los tests encuentren la DLL del runtime de ASan.
+  asan:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configurar
+        run: cmake -B build -DMV_BUILD_TESTS=ON -DMV_ASAN=ON
+
+      - name: Compilar
+        run: cmake --build build --config Debug --parallel
+
+      - name: Tests
+        working-directory: build
+        run: ctest -C Debug --output-on-failure
+
+  clang-tidy:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      # Ninja en vez de Visual Studio: es el generador que escribe
+      # compile_commands.json, que es lo que lee clang-tidy.
+      - name: Configurar
+        run: >
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DMV_BUILD_TESTS=OFF
+
+      - name: clang-tidy
+        shell: bash
+        run: >
+          pipx run --spec clang-tidy==19.1.0 clang-tidy -p build --quiet
+          $(git ls-files 'src/*.cpp')
