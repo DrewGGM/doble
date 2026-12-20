@@ -23,6 +23,7 @@ void VoiceEngine::prepare (double sampleRate, int maxBlockSize)
 {
     stft.prepare();
     limiter.prepare (sampleRate);
+    inputFadeStep = 1000.0f / (SafetyLimiter::kFadeInMs * static_cast<float> (sampleRate));
     outputGain.reset (sampleRate, kSmoothingSeconds);
     dryWet.reset (sampleRate, kSmoothingSeconds);
 
@@ -46,6 +47,7 @@ void VoiceEngine::resetSignalPath() noexcept
 {
     stft.reset();
     limiter.reset();
+    inputFade = 0.0f;
     std::fill (dryDelay.begin(), dryDelay.end(), 0.0f);
     dryPosition = 0;
 }
@@ -98,6 +100,7 @@ void VoiceEngine::processChunk (float* samples,
     }
 
     detectInputClip (samples, numSamples);
+    fadeInInput (samples, numSamples);
     delayDry (samples, numSamples);
     stft.process (samples, numSamples);
 
@@ -113,6 +116,18 @@ void VoiceEngine::processChunk (float* samples,
 
     // El limitador es SIEMPRE la última etapa y no es opcional (§4.2).
     limiter.process (samples, numSamples);
+}
+
+void VoiceEngine::fadeInInput (float* samples, int numSamples) noexcept
+{
+    // La rampa del limitador se gastaría durante la latencia, mientras sale
+    // silencio, y la señal entraría de golpe al llegar. Aplicada a la
+    // entrada, la rampa viaja con la señal por cualquier camino.
+    for (int i = 0; i < numSamples && inputFade < 1.0f; ++i)
+    {
+        samples[i] *= inputFade;
+        inputFade = std::min (1.0f, inputFade + inputFadeStep);
+    }
 }
 
 void VoiceEngine::delayDry (const float* samples, int numSamples) noexcept

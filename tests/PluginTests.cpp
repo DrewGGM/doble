@@ -242,7 +242,8 @@ TEST_CASE ("reset del host rearma la rampa de entrada", "[plugin][safety]")
 
     f.processor->reset();
 
-    // Tras el reset, lo primero que sale (pasada la latencia) entra con rampa.
+    // Tras el reset, lo primero que sale (pasada la latencia) entra con rampa:
+    // la rampa tiene que viajar con la señal, no gastarse en la latencia.
     const int latency = f.processor->getLatencySamples();
     std::vector<float> output;
     for (int block = 0; block < 6; ++block)

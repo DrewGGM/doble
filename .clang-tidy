@@ -4,7 +4,10 @@
 #   pro-bounds-pointer-arithmetic  el audio llega como float* + longitud (API
 #                                  del host y de JUCE); recorrerlo es aritmética
 #                                  de punteros por definición.
-#   pro-bounds-constant-array-index  mismo motivo con índices calculados.
+#   pro-bounds-constant-array-index,
+#   pro-bounds-avoid-unchecked-container-access  mismo motivo con índices
+#                                  calculados; .at() lanzaría excepciones en el
+#                                  hilo de audio, que §4.1 prohíbe.
 #   pro-type-reinterpret-cast     juce::dsp::FFT trabaja sobre float[2N] que se
 #                                  lee como Complex<float>[N]; JUCE hace lo mismo.
 #   avoid-magic-numbers           duplica readability-magic-numbers, que se
@@ -23,6 +26,7 @@ Checks: >
     readability-magic-numbers,
     -cppcoreguidelines-pro-bounds-pointer-arithmetic,
     -cppcoreguidelines-pro-bounds-constant-array-index,
+    -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
     -cppcoreguidelines-pro-type-reinterpret-cast,
     -cppcoreguidelines-avoid-magic-numbers,
     -cppcoreguidelines-macro-usage,

@@ -67,6 +67,7 @@ public:
 private:
     void processChunk (float* samples, int numSamples, const EngineParameters& params) noexcept;
     void resetSignalPath() noexcept;
+    void fadeInInput (float* samples, int numSamples) noexcept;
     void delayDry (const float* samples, int numSamples) noexcept;
     void detectInputClip (const float* samples, int numSamples) noexcept;
 
@@ -80,6 +81,8 @@ private:
     size_t dryPosition = 0;
 
     std::atomic<bool> inputClipped { false };
+    float inputFade = 0.0f; // rampa de entrada de 50 ms (FR-23), 0 → 1
+    float inputFadeStep = 1.0f;
     bool wasPanicking = false;
     bool primed = false;
 };
