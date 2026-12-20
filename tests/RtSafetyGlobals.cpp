@@ -9,32 +9,32 @@
     El estandar prohibe que las funciones de reemplazo sean `inline`
     ([replacement.functions]), asi que no pueden vivir en el header.
 
-    Los contadores usan almacenamiento estatico local a la funcion para evitar
-    problemas de orden de inicializacion: operator new puede llamarse antes de
-    que se inicialicen los objetos globales de otra unidad de traduccion.
+    Los contadores son thread_local con inicializacion constante: no dependen
+    del orden de inicializacion entre unidades de traduccion (operator new
+    puede llamarse antes de main) y cada hilo ve solo los suyos.
 */
 namespace mv::test::detail
 {
-std::atomic<bool>& trapEnabled() noexcept
+bool& trapEnabled() noexcept
 {
-    static std::atomic<bool> enabled { false };
+    thread_local bool enabled = false;
     return enabled;
 }
 
-std::atomic<int>& allocationCount() noexcept
+int& allocationCount() noexcept
 {
-    static std::atomic<int> count { 0 };
+    thread_local int count = 0;
     return count;
 }
 
 namespace
 {
-    void recordAllocation() noexcept
-    {
-        if (trapEnabled().load (std::memory_order_acquire))
-            allocationCount().fetch_add (1, std::memory_order_relaxed);
-    }
+void recordAllocation() noexcept
+{
+    if (trapEnabled())
+        ++allocationCount();
 }
+} // namespace
 } // namespace mv::test::detail
 
 void* operator new (std::size_t size)
@@ -47,10 +47,7 @@ void* operator new (std::size_t size)
     throw std::bad_alloc();
 }
 
-void* operator new[] (std::size_t size)
-{
-    return ::operator new (size);
-}
+void* operator new[] (std::size_t size) { return ::operator new (size); }
 
 void* operator new (std::size_t size, const std::nothrow_t&) noexcept
 {
@@ -63,9 +60,9 @@ void* operator new[] (std::size_t size, const std::nothrow_t& tag) noexcept
     return ::operator new (size, tag);
 }
 
-void operator delete (void* p) noexcept                      { std::free (p); }
-void operator delete[] (void* p) noexcept                    { std::free (p); }
-void operator delete (void* p, std::size_t) noexcept         { std::free (p); }
-void operator delete[] (void* p, std::size_t) noexcept       { std::free (p); }
-void operator delete (void* p, const std::nothrow_t&) noexcept   { std::free (p); }
+void operator delete (void* p) noexcept { std::free (p); }
+void operator delete[] (void* p) noexcept { std::free (p); }
+void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+void operator delete[] (void* p, std::size_t) noexcept { std::free (p); }
+void operator delete (void* p, const std::nothrow_t&) noexcept { std::free (p); }
 void operator delete[] (void* p, const std::nothrow_t&) noexcept { std::free (p); }

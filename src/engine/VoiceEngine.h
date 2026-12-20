@@ -1,9 +1,9 @@
 #pragma once
 
 #include "EngineParameters.h"
-#include "dsp/StftEngine.h"
 #include "dsp/SafetyLimiter.h"
-#include <vector>
+
+#include <juce_dsp/juce_dsp.h>
 
 namespace mv
 {
@@ -28,7 +28,9 @@ namespace mv
 class VoiceEngine
 {
 public:
-    VoiceEngine();
+    /** Rampa de cualquier cambio de parámetro continuo (FR-18): sin ella,
+        mover un slider produce "zipper noise", escalones audibles. */
+    static constexpr double kSmoothingSeconds = 0.02;
 
     /** Reserva TODO. Después de esto, process() no asigna memoria jamás. */
     void prepare (double sampleRate, int maxBlockSize);
@@ -43,25 +45,17 @@ public:
         de trama (ADR-004). */
     void process (float* samples, int numSamples, EngineParameters params) noexcept;
 
-    int getLatencySamples() const noexcept { return stft.getLatencySamples(); }
+    int getLatencySamples() const noexcept { return 0; }
 
     /** Bandera de fallo del limitador. La UI la lee para avisar (FR-20). */
     bool hasFailed() const noexcept { return limiter.hasFailed(); }
     void clearFailure() noexcept { limiter.clearFailure(); }
 
-    /** Último F0 detectado en Hz, o 0 si no hay tono. Sólo para la UI. */
-    float getDetectedF0() const noexcept { return detectedF0; }
-
 private:
-    StftEngine    stft;
     SafetyLimiter limiter;
+    juce::SmoothedValue<float> outputGain;
 
-    std::vector<float> dryDelay;   // línea de retardo para el A/B (FR-27)
-    int   dryWritePos = 0;
-    float detectedF0 = 0.0f;
-
-    // TODO(M3-M6): SpectralEnvelope, PhaseVocoder, PitchDetector,
-    //              BreathGenerator entran aquí conforme se implementen.
+    bool wasPanicking = false;
 };
 
 } // namespace mv

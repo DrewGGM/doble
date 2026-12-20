@@ -1,8 +1,5 @@
 #pragma once
 
-#include <atomic>
-#include <cstddef>
-
 /**
     Test 5 del blueprint — la trampa de asignaciones.
 
@@ -17,6 +14,10 @@
 
     Lo que NO atrapa: locks, E/S, llamadas al sistema. Esos siguen siendo
     responsabilidad de la revision contra el checklist del blueprint §4.1.
+
+    Solo cuenta las asignaciones del hilo que creo el guard, que hace de
+    hilo de audio. Los hilos propios de JUCE (temporizadores, mensajes) pueden
+    asignar a la vez sin que eso diga nada de processBlock.
 
     IMPORTANTE — por que la sustitucion global vive en RtSafetyGlobals.cpp:
     el estandar prohibe declarar `inline` las funciones de reemplazo de
@@ -36,10 +37,10 @@ namespace mv::test
 {
 namespace detail
 {
-    /** Definidos en RtSafetyGlobals.cpp. */
-    std::atomic<bool>& trapEnabled() noexcept;
-    std::atomic<int>&  allocationCount() noexcept;
-}
+/** Definidos en RtSafetyGlobals.cpp, uno por hilo. */
+bool& trapEnabled() noexcept;
+int& allocationCount() noexcept;
+} // namespace detail
 
 /** Activa el conteo mientras viva. No reentrante: no anides. */
 class ScopedAllocationTrap
@@ -47,19 +48,13 @@ class ScopedAllocationTrap
 public:
     ScopedAllocationTrap() noexcept
     {
-        detail::allocationCount().store (0, std::memory_order_relaxed);
-        detail::trapEnabled().store (true, std::memory_order_release);
+        detail::allocationCount() = 0;
+        detail::trapEnabled() = true;
     }
 
-    ~ScopedAllocationTrap() noexcept
-    {
-        detail::trapEnabled().store (false, std::memory_order_release);
-    }
+    ~ScopedAllocationTrap() noexcept { detail::trapEnabled() = false; }
 
-    int count() const noexcept
-    {
-        return detail::allocationCount().load (std::memory_order_relaxed);
-    }
+    int count() const noexcept { return detail::allocationCount(); }
 
     ScopedAllocationTrap (const ScopedAllocationTrap&) = delete;
     ScopedAllocationTrap& operator= (const ScopedAllocationTrap&) = delete;

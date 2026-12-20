@@ -6,11 +6,18 @@ FetchContent_Declare(Catch2
 
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(mv_tests
+list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+include(Catch)
+
+# ── Nucleo: sin dispositivo de audio, sin JUCE grafico ───────────────────
+set(MV_CORE_TEST_SOURCES
     RtSafetyGlobals.cpp
     StftEngineTests.cpp
     SafetyLimiterTests.cpp
     VoiceEngineTests.cpp)
+
+add_executable(mv_tests ${MV_CORE_TEST_SOURCES})
+mv_strict_warnings(${MV_CORE_TEST_SOURCES})
 
 target_include_directories(mv_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -19,10 +26,32 @@ target_link_libraries(mv_tests PRIVATE
     Catch2::Catch2WithMain
     juce::juce_recommended_config_flags)
 
-if(MSVC)
-    target_compile_options(mv_tests PRIVATE /W4)
-endif()
-
-list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
-include(Catch)
 catch_discover_tests(mv_tests)
+
+# ── Plugin: el AudioProcessor entero, instanciado sin host ───────────────
+# Blueprint §5.1: integracion, contrato y smoke de VoiceModProcessor. Compila
+# las mismas fuentes que el plugin en vez de enlazar su libreria, para no
+# depender de como juce_add_plugin reparte los modulos.
+if(MV_BUILD_PLUGIN)
+    set(MV_PLUGIN_TEST_SOURCES
+        RtSafetyGlobals.cpp
+        PluginTests.cpp)
+
+    add_executable(mv_plugin_tests ${MV_PLUGIN_TEST_SOURCES} ${MV_PLUGIN_SOURCES})
+    mv_strict_warnings(${MV_PLUGIN_TEST_SOURCES} ${MV_PLUGIN_SOURCES})
+
+    target_include_directories(mv_plugin_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+    target_compile_definitions(mv_plugin_tests PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_STANDALONE_APPLICATION=0)
+
+    target_link_libraries(mv_plugin_tests PRIVATE
+        mv_core
+        juce::juce_audio_utils
+        Catch2::Catch2WithMain
+        juce::juce_recommended_config_flags)
+
+    catch_discover_tests(mv_plugin_tests)
+endif()
