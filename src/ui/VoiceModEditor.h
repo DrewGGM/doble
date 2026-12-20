@@ -1,5 +1,7 @@
 #pragma once
 
+#include "IdentityPanel.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace mv
@@ -7,8 +9,9 @@ namespace mv
 class VoiceModProcessor;
 
 /**
-    UI mínima: un slider por parámetro, el botón de pánico (también con
-    Esc) y el aviso de fallo del limitador o de entrada saturada.
+    La ventana: el panel del Modo Identidad arriba, los seis controles del
+    Modo Cuerpo debajo, el botón de pánico (también con Esc) y el aviso de
+    fallo del limitador o de entrada saturada.
 
     En M3 llega SpectrumView, que es donde esto se convierte en el
     laboratorio: espectro en vivo, envolvente superpuesta, marcadores
@@ -42,6 +45,7 @@ private:
     void setUpSlider (LabelledSlider&, const juce::String& text, const char* paramID);
 
     VoiceModProcessor& processor;
+    IdentityPanel identityPanel;
 
     LabelledSlider pitch, formant, breath, jitter, dryWet, gain;
 

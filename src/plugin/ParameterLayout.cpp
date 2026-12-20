@@ -1,4 +1,5 @@
 #include "ParameterLayout.h"
+#include "IdentityController.h"
 
 namespace mv
 {
@@ -13,6 +14,9 @@ constexpr float kPercentMax = 100.0f;
 constexpr float kGainMinDb = -24.0f;
 constexpr float kGainMaxDb = 12.0f;
 constexpr float kFineStep = 0.1f;
+// FR-42: acercar tu F0 al del modelo; dos octavas cubren hombre ↔ mujer ↔ niño.
+constexpr float kIdentityPitchSemitones = 24.0f;
+constexpr int kDefaultChunkIndex = 2; // 80 ms, ver IdentityController::kChunkChoicesMs
 
 void addFloat (APVTS::ParameterLayout& layout,
                const char* id,
@@ -48,6 +52,24 @@ APVTS::ParameterLayout createParameterLayout()
 
     layout.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { ParamID::panic, kFirstLayoutVersion }, "Panico", false));
+
+    // ── Modo Identidad (layout v2) ────────────────────────────────────
+    layout.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { ParamID::mode, kIdentityLayoutVersion }, "Modo",
+        juce::StringArray { "Cuerpo", "Identidad" }, 1));
+
+    layout.add (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { ParamID::identityPitch, kIdentityLayoutVersion }, "Tono previo",
+        juce::NormalisableRange<float> { -kIdentityPitchSemitones, kIdentityPitchSemitones,
+                                         kFineStep },
+        0.0f, juce::AudioParameterFloatAttributes().withLabel ("st")));
+
+    juce::StringArray chunkNames;
+    for (const int ms : IdentityController::kChunkChoicesMs)
+        chunkNames.add (juce::String (ms) + " ms");
+    layout.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { ParamID::chunkMs, kIdentityLayoutVersion }, "Chunk", chunkNames,
+        kDefaultChunkIndex));
 
     return layout;
 }

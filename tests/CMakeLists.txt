@@ -14,7 +14,10 @@ set(MV_CORE_TEST_SOURCES
     RtSafetyGlobals.cpp
     StftEngineTests.cpp
     SafetyLimiterTests.cpp
-    VoiceEngineTests.cpp)
+    VoiceEngineTests.cpp
+    IdentityStreamTests.cpp
+    SharedMemoryChannelTests.cpp
+    IdentityLiveTests.cpp)
 
 add_executable(mv_tests ${MV_CORE_TEST_SOURCES})
 mv_strict_warnings(${MV_CORE_TEST_SOURCES})

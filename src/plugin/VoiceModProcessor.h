@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 
+#include "IdentityController.h"
 #include "ParameterLayout.h"
 #include "engine/VoiceEngine.h"
 
@@ -23,7 +24,7 @@ public:
     ~VoiceModProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int maxBlockSize) override;
-    void releaseResources() override {}
+    void releaseResources() override;
     void reset() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -53,6 +54,9 @@ public:
         atómicos (fallo, clip). Nunca llama a process(). */
     VoiceEngine& getEngine() noexcept { return engine; }
 
+    /** Voces, puente y estado del Modo Identidad, para la UI. */
+    IdentityController& getIdentity() noexcept { return identity; }
+
 private:
     /** Lee los atómicos y devuelve el snapshot del bloque (ADR-004).
         Seguro para el hilo de audio: sólo lecturas atómicas y aritmética. */
@@ -73,6 +77,10 @@ private:
     std::atomic<float>* dryWetParam = nullptr;
     std::atomic<float>* gainParam = nullptr;
     std::atomic<float>* panicParam = nullptr;
+    std::atomic<float>* modeParam = nullptr;
+
+    // Después de engine y apvts: los usa en su constructor.
+    IdentityController identity;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoiceModProcessor)
 };

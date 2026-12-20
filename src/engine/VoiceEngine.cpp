@@ -9,28 +9,39 @@ namespace mv
 // El motor crece milestone a milestone:
 //   M1 → volumen con rampa + pánico + limitador
 //   M2 → stft (passthrough por el dominio frecuencial) + dry retrasado
+//   N2 → + IdentityStream (Modo Identidad) y fundido entre modos
 //   M3 → + SpectralEnvelope + PitchDetector (el laboratorio)
 //   M4 → + PhaseVocoder (tono)
 //   M5 → + warp de envolvente (formantes independientes) ← la tesis
 //   M6 → + BreathGenerator + jitter
 //
-// El test 2 del blueprint ("identidad ⇒ passthrough") vigila este archivo
-// en cada paso: con params.isIdentity() la salida debe seguir siendo la
+// El test 2 del blueprint ("neutro ⇒ passthrough") vigila este archivo
+// en cada paso: con params.isNeutral() la salida debe seguir siendo la
 // entrada, por muchas etapas que se hayan añadido.
 // ─────────────────────────────────────────────────────────────────────
 
 void VoiceEngine::prepare (double sampleRate, int maxBlockSize)
 {
+    prepare (sampleRate, maxBlockSize,
+             ChunkLayout::fromMilliseconds (sampleRate, kDefaultChunkMs, kDefaultCrossfadeMs,
+                                            kDefaultContextMs, kDefaultDeadlineMs));
+}
+
+void VoiceEngine::prepare (double sampleRate, int maxBlockSize, const ChunkLayout& identityLayout)
+{
     stft.prepare();
+    identity.prepare (identityLayout);
     limiter.prepare (sampleRate);
     inputFadeStep = 1000.0f / (SafetyLimiter::kFadeInMs * static_cast<float> (sampleRate));
     outputGain.reset (sampleRate, kSmoothingSeconds);
     dryWet.reset (sampleRate, kSmoothingSeconds);
+    identityMix.reset (sampleRate, kModeCrossfadeSeconds);
 
     // El camino seco se retrasa exactamente la latencia del STFT, para que
     // la mezcla y el bypass A/B no salten en el tiempo (FR-27).
     dryDelay.assign (static_cast<size_t> (stft.getLatencySamples()), 0.0f);
     dryScratch.assign (static_cast<size_t> (std::max (1, maxBlockSize)), 0.0f);
+    identityScratch.assign (dryScratch.size(), 0.0f);
     reset();
 }
 
@@ -46,6 +57,7 @@ void VoiceEngine::reset() noexcept
 void VoiceEngine::resetSignalPath() noexcept
 {
     stft.reset();
+    identity.flush();
     limiter.reset();
     inputFade = 0.0f;
     std::fill (dryDelay.begin(), dryDelay.end(), 0.0f);
@@ -92,30 +104,53 @@ void VoiceEngine::processChunk (float* samples,
         wasPanicking = false;
     }
 
+    // En bypass, el Modo Cuerpo sale seco y sin volumen; con rampa, para
+    // que conmutar el bypass no haga click.
+    const float dryWetTarget = params.bypass ? 0.0f : params.dryWet;
+    const float gainTarget = params.bypass ? 1.0f : params.outputGain;
+
     if (! primed)
     {
-        outputGain.setCurrentAndTargetValue (params.outputGain);
-        dryWet.setCurrentAndTargetValue (params.dryWet);
+        outputGain.setCurrentAndTargetValue (gainTarget);
+        dryWet.setCurrentAndTargetValue (dryWetTarget);
+        identityMix.setCurrentAndTargetValue (params.identityMix);
         primed = true;
     }
+    outputGain.setTargetValue (gainTarget);
+    dryWet.setTargetValue (dryWetTarget);
+    identityMix.setTargetValue (params.identityMix);
 
     detectInputClip (samples, numSamples);
     fadeInInput (samples, numSamples);
+
+    // Los dos modos se procesan siempre: así cambiar de uno a otro es un
+    // fundido y el anillo del Modo Identidad nunca se queda sin entrada.
+    std::copy (samples, samples + numSamples, identityScratch.begin());
+    identity.process (identityScratch.data(), numSamples, params.bypass);
+    processBody (samples, numSamples);
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float mix = identityMix.getNextValue();
+        samples[i] += mix * (identityScratch[static_cast<size_t> (i)] - samples[i]);
+    }
+
+    outputGain.applyGain (samples, numSamples);
+
+    // El limitador es SIEMPRE la última etapa y no es opcional (§4.2).
+    limiter.process (samples, numSamples);
+}
+
+void VoiceEngine::processBody (float* samples, int numSamples) noexcept
+{
     delayDry (samples, numSamples);
     stft.process (samples, numSamples);
 
-    dryWet.setTargetValue (params.dryWet);
     for (int i = 0; i < numSamples; ++i)
     {
         const float wet = dryWet.getNextValue();
         samples[i] = wet * samples[i] + (1.0f - wet) * dryScratch[static_cast<size_t> (i)];
     }
-
-    outputGain.setTargetValue (params.outputGain);
-    outputGain.applyGain (samples, numSamples);
-
-    // El limitador es SIEMPRE la última etapa y no es opcional (§4.2).
-    limiter.process (samples, numSamples);
 }
 
 void VoiceEngine::fadeInInput (float* samples, int numSamples) noexcept

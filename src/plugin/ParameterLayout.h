@@ -30,12 +30,18 @@ inline constexpr const char* jitter = "jitter";
 inline constexpr const char* dryWet = "dryWet";
 inline constexpr const char* outputGain = "outputGain";
 inline constexpr const char* panic = "panic";
+
+// Añadidos en la versión 2 del layout: el Modo Identidad.
+inline constexpr const char* mode = "mode";
+inline constexpr const char* identityPitch = "identityPitch";
+inline constexpr const char* chunkMs = "chunkMs";
 } // namespace ParamID
 
 /** Pista de versión de juce::ParameterID: la del layout en que nació cada
     parámetro. Los de hoy nacieron en la 1 y se quedan en la 1 para siempre;
     los que se añadan llevarán la versión siguiente, sin tocar los viejos. */
 inline constexpr int kFirstLayoutVersion = 1;
+inline constexpr int kIdentityLayoutVersion = 2;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 

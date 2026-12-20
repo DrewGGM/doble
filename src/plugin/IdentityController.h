@@ -1,0 +1,84 @@
+#pragma once
+
+#include "engine/VoiceEngine.h"
+#include "neural/InferenceBridge.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+namespace mv
+{
+/**
+    El lado del hilo de mensajes del Modo Identidad: arranca y para el
+    puente, aplica los cambios de modo, de chunk (FR-38) y de voz (FR-39), y
+    mantiene al día la latencia que se declara al host.
+
+    Nada de esto toca el hilo de audio. Cambiar el tamaño de chunk exige
+    reservar buffers nuevos, así que se hace con el procesado suspendido.
+*/
+class IdentityController : private juce::Timer
+{
+public:
+    /** Tamaños de chunk que ofrece el selector, en ms. Más corto = menos
+        latencia y más artefactos; el barrido de N4 eligió el de por defecto. */
+    static constexpr std::array<int, 6> kChunkChoicesMs { 40, 60, 80, 100, 150, 200 };
+
+    IdentityController (juce::AudioProcessor& processor,
+                        VoiceEngine& engine,
+                        juce::AudioProcessorValueTreeState& apvts);
+    ~IdentityController() override;
+
+    IdentityController (const IdentityController&) = delete;
+    IdentityController& operator= (const IdentityController&) = delete;
+    IdentityController (IdentityController&&) = delete;
+    IdentityController& operator= (IdentityController&&) = delete;
+
+    /** Desde prepareToPlay: prepara el motor con la geometría actual. El
+        proceso de inferencia no se para en releaseResources: vive lo que
+        vive el plugin, para no recargar modelos cada vez que el host para. */
+    void prepare (double sampleRate, int maxBlockSize);
+
+    /** p99 medido de una inferencia en la RTX 5060 (N4) más margen. */
+    static constexpr double kInferenceBudgetMs = 28.0;
+
+    /** %APPDATA%/Doble/voces: cada .onnx es una voz (FR-39). */
+    static juce::File getVoicesDirectory();
+    juce::Array<juce::File> listVoices() const;
+    juce::File getSelectedVoice() const;
+    void selectVoice (const juce::File& voice);
+
+    InferenceBridge::Snapshot getBridgeSnapshot() const { return bridge.getSnapshot(); }
+    bool isIdentityMode() const noexcept;
+    double getSampleRate() const noexcept { return sampleRate.load(); }
+
+    /** La geometría preparada ahora mismo, copiada con el lock. */
+    ChunkLayout getLayout() const;
+
+    /** La geometría para el chunk elegido, esta tasa y este bloque. */
+    static ChunkLayout layoutFor (double sampleRate, int chunkMs, int blockSize) noexcept;
+    static bool isSupportedRate (double sampleRate) noexcept;
+    int selectedChunkMs() const noexcept;
+
+private:
+    void timerCallback() override;
+    void applyChunkChange();
+    void updateLatency();
+    void startBridgeIfNeeded();
+
+    juce::AudioProcessor& processor;
+    VoiceEngine& engine;
+    juce::AudioProcessorValueTreeState& apvts;
+    InferenceBridge bridge;
+
+    std::atomic<float>* modeParam = nullptr;
+    std::atomic<float>* chunkParam = nullptr;
+    std::atomic<float>* pitchParam = nullptr;
+
+    mutable juce::CriticalSection lock;     // prepareToPlay del host ↔ temporizador
+    std::atomic<double> sampleRate { 0.0 }; // la lee la UI
+    int maxBlockSize = 0;
+    int preparedChunkMs = 0;
+    ChunkLayout preparedLayout;
+    bool bridgeStarted = false;
+};
+
+} // namespace mv

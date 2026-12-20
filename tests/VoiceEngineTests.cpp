@@ -38,7 +38,7 @@ std::vector<float> makeSine (int numSamples, float freqHz, float amp = 0.3f)
 // Los primeros 50 ms son la rampa de entrada obligatoria (FR-23): se
 // comparan sólo las muestras posteriores.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engine][m2]")
+TEST_CASE ("VoiceEngine con parametros neutros devuelve la entrada", "[engine][m2]")
 {
     VoiceEngine engine;
     engine.prepare (kSampleRate, 512);
@@ -46,8 +46,8 @@ TEST_CASE ("VoiceEngine con parametros en identidad devuelve la entrada", "[engi
     const auto input = makeSine (24000, 220.0f);
     auto buffer = input;
 
-    EngineParameters params; // por defecto = identidad
-    REQUIRE (params.isIdentity());
+    EngineParameters params; // por defecto = neutro
+    REQUIRE (params.isNeutral());
 
     for (size_t pos = 0; pos < buffer.size(); pos += 512)
     {
@@ -79,7 +79,7 @@ TEST_CASE ("VoiceEngine no asigna memoria durante process", "[engine][rt-safety]
 
     auto buffer = makeSine (512, 220.0f);
 
-    // Parámetros lejos de la identidad: cuando M3-M6 los usen, este test
+    // Parámetros lejos de lo neutro: cuando M3-M6 los usen, este test
     // auditará también esos caminos.
     EngineParameters params;
     params.pitchRatio = 0.5f;
@@ -87,6 +87,7 @@ TEST_CASE ("VoiceEngine no asigna memoria durante process", "[engine][rt-safety]
     params.breath = 0.4f;
     params.jitter = 0.2f;
     params.dryWet = 0.5f;
+    params.identityMix = 0.5f;
 
     {
         mv::test::ScopedAllocationTrap trap;
@@ -228,4 +229,47 @@ TEST_CASE ("VoiceEngine olvida el audio de antes del panico", "[engine][m2]")
 
     for (const float s : silence)
         REQUIRE (s == 0.0f);
+}
+
+// Modo Identidad sin proceso de inferencia (FR-32, FR-36): suena la voz seca
+// con la latencia del modo, nunca silencio.
+TEST_CASE ("VoiceEngine en Modo Identidad sin inferencia deja pasar el seco", "[engine][n2]")
+{
+    VoiceEngine engine;
+    engine.prepare (kSampleRate, 512);
+
+    std::vector<float> input (48000, 0.0f);
+    constexpr size_t kImpulseAt = 6000;
+    input[kImpulseAt] = 0.5f;
+
+    EngineParameters params;
+    params.identityMix = 1.0f;
+    const auto output = runEngine (engine, input, 512, params);
+
+    const auto expectedAt = kImpulseAt + static_cast<size_t> (engine.getIdentityLatencySamples());
+    REQUIRE (std::abs (output[expectedAt] - 0.5f) < 1.0e-4f);
+}
+
+TEST_CASE ("VoiceEngine cambia de modo con fundido y sin escalones de nivel", "[engine][n3]")
+{
+    VoiceEngine engine;
+    engine.prepare (kSampleRate, 512);
+
+    const std::vector<float> input (96256, 0.25f); // 188 bloques de 512
+    std::vector<float> output = input;
+    EngineParameters params;
+    for (size_t pos = 0; pos < output.size(); pos += 512)
+    {
+        params.identityMix = pos < 48000 ? 0.0f : 1.0f;
+        engine.process (output.data() + pos, 512, params);
+    }
+
+    // Con entrada constante, los dos caminos dan el mismo nivel: el cruce no
+    // puede meter escalones. El salto temporal entre latencias es inevitable
+    // y no se mide aquí.
+    float biggestStep = 0.0f;
+    for (size_t t = 24000; t < output.size(); ++t)
+        biggestStep = std::max (biggestStep, std::abs (output[t] - output[t - 1]));
+    REQUIRE (biggestStep < 1.0e-3f);
+    REQUIRE (std::abs (output.back() - 0.25f) < 1.0e-4f);
 }

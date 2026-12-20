@@ -3,6 +3,7 @@
 #include "EngineParameters.h"
 #include "dsp/SafetyLimiter.h"
 #include "dsp/StftEngine.h"
+#include "neural/IdentityStream.h"
 
 #include <juce_dsp/juce_dsp.h>
 
@@ -12,7 +13,9 @@
 namespace mv
 {
 /**
-    Orquesta la cadena del Modo Cuerpo y posee todos sus buffers.
+    Orquesta la cadena completa y posee todos sus buffers: el Modo Cuerpo
+    (STFT), el lado de tiempo real del Modo Identidad, la mezcla entre los
+    dos y la etapa de salida (volumen, pánico y limitador, siempre la última).
 
     Éste es el contrato entre el núcleo DSP y JUCE (blueprint §3.6): prepare,
     process y reset, más indicadores atómicos de sólo lectura para la UI.
@@ -40,7 +43,17 @@ public:
         se refiere al micrófono, no a la salida (caso borde del PRD). */
     static constexpr float kInputClipLevel = 0.999f;
 
+    /** Geometría del Modo Identidad por defecto (FR-38 la deja cambiar). */
+    static constexpr int kDefaultChunkMs = 80;
+    static constexpr int kDefaultCrossfadeMs = 20;
+    static constexpr int kDefaultContextMs = 1000;
+    static constexpr int kDefaultDeadlineMs = 40;
+
+    /** El cambio de modo se cruza en este tiempo. */
+    static constexpr double kModeCrossfadeSeconds = 0.05;
+
     /** Reserva TODO. Después de esto, process() no asigna memoria jamás. */
+    void prepare (double sampleRate, int maxBlockSize, const ChunkLayout& identityLayout);
     void prepare (double sampleRate, int maxBlockSize);
 
     void reset() noexcept;
@@ -53,7 +66,15 @@ public:
         de trama (ADR-004). */
     void process (float* samples, int numSamples, EngineParameters params) noexcept;
 
+    /** Latencia del Modo Cuerpo: la del STFT. */
     int getLatencySamples() const noexcept { return stft.getLatencySamples(); }
+
+    /** Latencia del Modo Identidad: chunk + costura + plazo. */
+    int getIdentityLatencySamples() const noexcept { return identity.getLayout().latency(); }
+
+    /** El hilo trabajador del puente lee y escribe aquí; el audio, en
+        process(). Ver IdentityStream. */
+    IdentityStream& getIdentityStream() noexcept { return identity; }
 
     /** Bandera de fallo del limitador. La UI la lee para avisar (FR-20). */
     bool hasFailed() const noexcept { return limiter.hasFailed(); }
@@ -66,18 +87,22 @@ public:
 
 private:
     void processChunk (float* samples, int numSamples, const EngineParameters& params) noexcept;
+    void processBody (float* samples, int numSamples) noexcept;
     void resetSignalPath() noexcept;
     void fadeInInput (float* samples, int numSamples) noexcept;
     void delayDry (const float* samples, int numSamples) noexcept;
     void detectInputClip (const float* samples, int numSamples) noexcept;
 
     StftEngine stft;
+    IdentityStream identity;
     SafetyLimiter limiter;
     juce::SmoothedValue<float> outputGain;
     juce::SmoothedValue<float> dryWet;
+    juce::SmoothedValue<float> identityMix;
 
-    std::vector<float> dryDelay;   // línea de retardo circular del camino seco
-    std::vector<float> dryScratch; // el seco ya retrasado del bloque en curso
+    std::vector<float> dryDelay;        // línea de retardo circular del camino seco
+    std::vector<float> dryScratch;      // el seco ya retrasado del bloque en curso
+    std::vector<float> identityScratch; // la salida del Modo Identidad del bloque
     size_t dryPosition = 0;
 
     std::atomic<bool> inputClipped { false };

@@ -37,13 +37,21 @@ struct EngineParameters
     /** true cuando el usuario pulsa pánico: silencia la salida (FR-22). */
     bool panic = false;
 
-    /** Devuelve true si todos los parámetros están en identidad.
-        El test 2 del blueprint ("identidad ⇒ passthrough") se apoya
-        en esto, y el motor puede usarlo para saltarse trabajo. */
-    bool isIdentity() const noexcept
+    /** Qué modo suena: 0 = Cuerpo, 1 = Identidad. El cambio se cruza con
+        rampa; los dos caminos se procesan siempre. */
+    float identityMix = 0.0f;
+
+    /** Bypass del host: sale el seco con la latencia del modo, sin volumen
+        ni efecto. El limitador y el pánico siguen activos (§4.2). */
+    bool bypass = false;
+
+    /** true si nada en el Modo Cuerpo altera la señal. El test 2 del
+        blueprint ("neutro ⇒ passthrough") se apoya en esto. */
+    bool isNeutral() const noexcept
     {
         return pitchRatio == 1.0f && formantRatio == 1.0f && breath == 0.0f && jitter == 0.0f
-               && dryWet == 1.0f && outputGain == 1.0f && ! panic;
+               && dryWet == 1.0f && outputGain == 1.0f && ! panic && identityMix == 0.0f
+               && ! bypass;
     }
 };
 

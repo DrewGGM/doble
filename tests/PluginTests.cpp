@@ -7,7 +7,9 @@
 #include <juce_events/juce_events.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <memory>
+#include <vector>
 
 using namespace mv;
 
@@ -20,6 +22,14 @@ constexpr int kBlockSize = 512;
     construir el procesador. */
 struct ProcessorFixture
 {
+    // Que el Modo Identidad no lance el doble-infer real de la máquina: los
+    // tests no dependen de Python ni de la GPU.
+    static bool hideInferProcess()
+    {
+        return _putenv_s ("DOBLE_INFER_DIR", "C:/doble-infer-no-existe") == 0;
+    }
+
+    bool hidden = hideInferProcess();
     juce::ScopedJuceInitialiser_GUI juceInit;
     std::unique_ptr<VoiceModProcessor> processor = std::make_unique<VoiceModProcessor>();
 
@@ -116,10 +126,17 @@ TEST_CASE ("Los parametros del contrato existen con su valor por defecto", "[plu
         float minimum, maximum, defaultValue;
     };
     const Expected contract[] {
-        { "pitchShift", -12.0f, 12.0f, 0.0f }, { "formantShift", -12.0f, 12.0f, 0.0f },
-        { "breath", 0.0f, 100.0f, 0.0f },      { "jitter", 0.0f, 100.0f, 0.0f },
-        { "dryWet", 0.0f, 100.0f, 100.0f },    { "outputGain", -24.0f, 12.0f, 0.0f },
+        { "pitchShift", -12.0f, 12.0f, 0.0f },
+        { "formantShift", -12.0f, 12.0f, 0.0f },
+        { "breath", 0.0f, 100.0f, 0.0f },
+        { "jitter", 0.0f, 100.0f, 0.0f },
+        { "dryWet", 0.0f, 100.0f, 100.0f },
+        { "outputGain", -24.0f, 12.0f, 0.0f },
         { "panic", 0.0f, 1.0f, 0.0f },
+        // Layout v2: el Modo Identidad. mode y chunkMs son índices de opción.
+        { "mode", 0.0f, 1.0f, 1.0f },
+        { "identityPitch", -24.0f, 24.0f, 0.0f },
+        { "chunkMs", 0.0f, 5.0f, 2.0f },
     };
 
     for (const auto& e : contract)
@@ -211,7 +228,7 @@ TEST_CASE ("El bypass respeta la latencia declarada", "[plugin][contract]")
     constexpr int kImpulseBlock = 10;
     int found = -1;
 
-    for (int block = 0; block < 20 && found < 0; ++block)
+    for (int block = 0; block < kImpulseBlock + latency / kBlockSize + 2 && found < 0; ++block)
     {
         buffer.clear();
         if (block == kImpulseBlock)
@@ -246,7 +263,7 @@ TEST_CASE ("reset del host rearma la rampa de entrada", "[plugin][safety]")
     // la rampa tiene que viajar con la señal, no gastarse en la latencia.
     const int latency = f.processor->getLatencySamples();
     std::vector<float> output;
-    for (int block = 0; block < 6; ++block)
+    for (int block = 0; block < latency / kBlockSize + 4; ++block)
     {
         buffer.clear();
         for (int i = 0; i < kBlockSize; ++i)

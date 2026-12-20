@@ -15,16 +15,19 @@ VoiceModProcessor::VoiceModProcessor()
       jitterParam (apvts.getRawParameterValue (ParamID::jitter)),
       dryWetParam (apvts.getRawParameterValue (ParamID::dryWet)),
       gainParam (apvts.getRawParameterValue (ParamID::outputGain)),
-      panicParam (apvts.getRawParameterValue (ParamID::panic))
+      panicParam (apvts.getRawParameterValue (ParamID::panic)),
+      modeParam (apvts.getRawParameterValue (ParamID::mode)),
+      identity (*this, engine, apvts)
 {
 }
 
 void VoiceModProcessor::prepareToPlay (double sampleRate, int maxBlockSize)
 {
     // Todo se reserva aquí. Después de esto, processBlock no asigna nunca.
-    engine.prepare (sampleRate, maxBlockSize);
-    setLatencySamples (engine.getLatencySamples());
+    identity.prepare (sampleRate, maxBlockSize);
 }
+
+void VoiceModProcessor::releaseResources() {}
 
 void VoiceModProcessor::reset()
 {
@@ -56,6 +59,7 @@ EngineParameters VoiceModProcessor::readParameters() const noexcept
     p.dryWet = dryWetParam->load() * 0.01f;
     p.outputGain = juce::Decibels::decibelsToGain (gainParam->load());
     p.panic = panicParam->load() > 0.5f;
+    p.identityMix = modeParam->load() > 0.5f ? 1.0f : 0.0f;
     return p;
 }
 
@@ -73,12 +77,9 @@ void VoiceModProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer,
     juce::ignoreUnused (midi);
 
     // El bypass del host tiene que respetar la latencia declarada: sale el
-    // seco retrasado por el mismo camino, sin volumen ni efecto, y con la
-    // rampa de mezcla para que conmutar no haga click. El limitador y el
-    // pánico siguen activos: no son desactivables (§4.2).
+    // seco retrasado por el mismo camino del modo activo.
     auto params = readParameters();
-    params.dryWet = 0.0f;
-    params.outputGain = 1.0f;
+    params.bypass = true;
     process (buffer, params);
 }
 
@@ -115,7 +116,10 @@ void VoiceModProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
+        {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            identity.selectVoice (identity.getSelectedVoice());
+        }
 }
 
 } // namespace mv

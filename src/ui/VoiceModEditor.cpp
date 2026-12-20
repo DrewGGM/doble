@@ -17,8 +17,10 @@ const juce::Colour kAlarm { 0xffa3282e };
 constexpr int kIndicatorRefreshHz = 10;
 
 // Geometría de la ventana, en píxeles.
-constexpr int kWidth = 640;
-constexpr int kHeight = 320;
+constexpr int kWidth = 760;
+constexpr int kHeight = 560;
+constexpr int kIdentityHeight = 6 * 32;
+constexpr int kSectionGap = 16;
 constexpr int kMargin = 16;
 constexpr int kHeaderHeight = 48;
 constexpr int kTitleHeight = 26;
@@ -39,8 +41,11 @@ constexpr float kSubtitleAlpha = 0.55f;
 
 VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     : juce::AudioProcessorEditor (&p),
-      processor (p)
+      processor (p),
+      identityPanel (p)
 {
+    addAndMakeVisible (identityPanel);
+
     setUpSlider (pitch, "Tono", ParamID::pitchShift);
     setUpSlider (formant, "Formantes", ParamID::formantShift);
     setUpSlider (breath, "Aliento", ParamID::breath);
@@ -133,8 +138,8 @@ void VoiceModEditor::paint (juce::Graphics& g)
 
     g.setColour (kInk.withAlpha (kSubtitleAlpha));
     g.setFont (juce::FontOptions (kSubtitleFontSize));
-    g.drawText ("naranja = fuente (cuerdas vocales)   ·   azul = filtro (tracto vocal)", kMargin,
-                kSubtitleTop, kTextWidth, kSubtitleHeight, juce::Justification::left);
+    g.drawText ("Identidad: suena como otra persona  ·  Cuerpo: naranja = fuente, azul = filtro",
+                kMargin, kSubtitleTop, kTextWidth, kSubtitleHeight, juce::Justification::left);
 }
 
 void VoiceModEditor::resized()
@@ -147,6 +152,9 @@ void VoiceModEditor::resized()
     failureButton.setBounds (bottom.reduced (8, 0));
 
     area.removeFromBottom (kFooterGap);
+
+    identityPanel.setBounds (area.removeFromTop (kIdentityHeight));
+    area.removeFromTop (kSectionGap);
 
     const std::array<LabelledSlider*, 6> all { &pitch, &formant, &breath, &jitter, &dryWet, &gain };
     const int columnWidth = area.getWidth() / static_cast<int> (all.size());

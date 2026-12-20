@@ -59,17 +59,21 @@ endif()
 add_subdirectory(libs/JUCE)
 
 # ─────────────────────────────────────────────────────────────
-# mv_core — el nucleo DSP.
+# mv_core — el nucleo: DSP del Modo Cuerpo y puente del Modo Identidad.
 #
 # Regla de dependencia del blueprint (§3.2): este target enlaza juce_dsp y
 # NADA MAS de JUCE. Sin AudioProcessor, sin Component, sin String. Es lo que
-# permite testearlo sin abrir una tarjeta de sonido — y lo que lo haria
-# portable a otro framework.
+# permite testearlo sin abrir una tarjeta de sonido. src/dsp/ ni siquiera usa
+# juce_core; src/neural/ usa de juce_core lo justo (hilo y proceso hijo).
 # ─────────────────────────────────────────────────────────────
 set(MV_CORE_SOURCES
     src/dsp/StftEngine.cpp
     src/dsp/SafetyLimiter.cpp
-    src/engine/VoiceEngine.cpp)
+    src/engine/VoiceEngine.cpp
+    src/neural/IdentityStream.cpp
+    src/neural/ChunkWorker.cpp
+    src/neural/SharedMemoryChannel.cpp
+    src/neural/InferenceBridge.cpp)
 
 add_library(mv_core STATIC ${MV_CORE_SOURCES})
 mv_strict_warnings(${MV_CORE_SOURCES})
@@ -81,9 +85,13 @@ target_link_libraries(mv_core
         juce::juce_dsp
         juce::juce_recommended_config_flags)
 
-target_compile_definitions(mv_core PUBLIC
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0)
+target_compile_definitions(mv_core
+    PUBLIC
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+    PRIVATE
+        # Donde vive doble-infer si no se dice otra cosa con DOBLE_INFER_DIR.
+        DOBLE_INFER_DEFAULT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/doble-infer")
 
 # ─────────────────────────────────────────────────────────────
 # El plugin — standalone + VST3 desde un unico AudioProcessor
@@ -94,7 +102,9 @@ target_compile_definitions(mv_core PUBLIC
 set(MV_PLUGIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/VoiceModProcessor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/ParameterLayout.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/VoiceModEditor.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/IdentityController.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/VoiceModEditor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui/IdentityPanel.cpp)
 
 if(MV_BUILD_PLUGIN)
     juce_add_plugin(ModuladorVoz
