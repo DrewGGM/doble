@@ -97,3 +97,23 @@ jobs:
           pipx run --spec clang-tidy==19.1.0 clang-tidy -p build --quiet
           --extra-arg=-Wno-unused-command-line-argument
           $(git ls-files 'src/*.cpp')
+
+  # Blueprint §4.6: pluginval al nivel más estricto sobre el VST3 compilado.
+  pluginval:
+    needs: build-and-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: doble-windows
+          path: artefactos
+
+      - name: Descargar pluginval v1.0.4
+        shell: bash
+        run: |
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip
+          7z x -y pluginval.zip > /dev/null
+
+      - name: pluginval --strictness-level 10
+        shell: bash
+        run: ./pluginval.exe --strictness-level 10 --validate-in-process --output-dir . artefactos/VST3/Doble.vst3
