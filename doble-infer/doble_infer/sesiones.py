@@ -1,0 +1,83 @@
+"""Sesiones de ONNX Runtime y la comprobacion de que la GPU se usa de verdad.
+
+Un onnxruntime-gpu sin kernels para la tarjeta, o sin las DLL de cuDNN, crea
+la sesion con CUDAExecutionProvider "activo" y luego ejecuta en CPU sin avisar
+(FR-40). La unica fuente fiable es el perfil: dice que proveedor ejecuto cada
+nodo. Cada sesion se crea perfilando, se ejecuta una vez para calentar y se
+cierra el perfil; a partir de ahi corre sin coste extra.
+"""
+
+import json
+import os
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+
+import onnxruntime as ort
+
+CUDA = "CUDAExecutionProvider"
+CPU = "CPUExecutionProvider"
+_DLL_CARGADAS = False
+
+
+def proveedores_por_defecto() -> list[str]:
+    disponibles = ort.get_available_providers()
+    return [CUDA, CPU] if CUDA in disponibles else [CPU]
+
+
+def _cargar_dll_cuda() -> None:
+    """Carga CUDA y cuDNN desde los paquetes nvidia-* de pip, una vez."""
+    global _DLL_CARGADAS
+    if not _DLL_CARGADAS and hasattr(ort, "preload_dlls"):
+        ort.preload_dlls()
+    _DLL_CARGADAS = True
+
+
+def crear_sesion(modelo: Path | bytes, proveedores: list[str]) -> ort.InferenceSession:
+    if CUDA in proveedores:
+        _cargar_dll_cuda()
+    opciones = ort.SessionOptions()
+    opciones.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    opciones.log_severity_level = 3
+    opciones.enable_profiling = True
+    opciones.profile_file_prefix = os.path.join(tempfile.gettempdir(), "doble_perfil")
+    origen = str(modelo) if isinstance(modelo, Path) else modelo
+    return ort.InferenceSession(origen, opciones, providers=proveedores)
+
+
+def cerrar_perfil(sesion: ort.InferenceSession) -> str:
+    """Termina el perfilado y devuelve el proveedor que acumulo mas tiempo de
+    nodo. Borra el archivo de perfil: no queda nada en disco."""
+    ruta = sesion.end_profiling()
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            eventos = json.load(f)
+    finally:
+        os.remove(ruta)
+
+    tiempo = defaultdict(int)
+    for evento in eventos:
+        proveedor = evento.get("args", {}).get("provider")
+        if evento.get("cat") == "Node" and proveedor:
+            tiempo[proveedor] += int(evento.get("dur", 0))
+    return max(tiempo, key=tiempo.get) if tiempo else CPU
+
+
+def nombres(sesion: ort.InferenceSession) -> tuple[list[str], str]:
+    return [e.name for e in sesion.get_inputs()], sesion.get_outputs()[0].name
+
+
+def memoria_gpu_mb() -> float | None:
+    """Memoria en uso de la GPU 0, en MiB. En Windows (WDDM) el driver no
+    desglosa por proceso: la huella de un modelo se mide como diferencia
+    antes y despues de cargarlo."""
+    try:
+        import pynvml
+        pynvml.nvmlInit()
+        try:
+            disp = pynvml.nvmlDeviceGetHandleByIndex(0)
+            return pynvml.nvmlDeviceGetMemoryInfo(disp).used / 2**20
+        finally:
+            pynvml.nvmlShutdown()
+    except Exception:          # noqa: BLE001 — sin NVML no hay dato, no es un fallo
+        return None

@@ -8,7 +8,7 @@
 | ADR-004 | APVTS + atómicos como única frontera UI ↔ audio | Aceptada · **enmendada 2026-12-20** | 2026-09-03 |
 | ADR-005 | App standalone + cable virtual como ruta de entrega | Aceptada | 2026-09-03 |
 | ADR-006 | Dos modos: Cuerpo (DSP) e Identidad (neuronal) | Aceptada | 2026-09-04 |
-| ADR-007 | Inferencia en un proceso Python aparte, no dentro del plugin | Aceptada | 2026-09-04 |
+| ADR-007 | Inferencia en un proceso Python aparte, no dentro del plugin | Aceptada · **nota 2026-12-20** | 2026-09-04 |
 | ADR-008 | Baseline de calidad aplicable con MSVC y JUCE | Aceptada | 2026-12-20 |
 
 ---
@@ -420,6 +420,15 @@ trabajador del lado C++ es el único que toca la memoria compartida.
 2. **TorchScript / PyTorch C++ (LibTorch).** Mismo problema de Blackwell, y binarios enormes.
 3. **Servidor HTTP local en vez de memoria compartida.** Rechazada: serializar audio a HTTP añade
    milisegundos y jitter por nada, cuando ambos procesos están en la misma máquina.
+
+### Nota 2026-12-20 — lo que midió N0
+
+La premisa técnica cambió: el `onnxruntime-gpu` oficial (1.32, CUDA 13) ya trae kernels sm_120, y
+lo mismo vale para sus paquetes de C++. Compilar ONNX Runtime desde fuente ya no hace falta. La
+decisión se mantiene por sus otras razones —un fallo de la GPU no es un fallo de audio, y se itera
+el modelo sin recompilar el plugin—, pero la alternativa 1 deja de ser cara. N0 midió que el coste
+por llamada lo domina el trabajo sobre el contexto, no la frontera entre procesos; si N4 demuestra
+lo contrario, esa alternativa es la siguiente palanca.
 
 ---
 

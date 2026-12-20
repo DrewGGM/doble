@@ -253,7 +253,7 @@ archivos JSON locales. No hay datos personales almacenados, no hay red, no hay t
 | Asignaciones de memoria ocultas en el hilo de audio provocan clicks | Media | Medio | Test automático que instrumenta `operator new` durante `processBlock`. |
 | N = 1024 da 47 Hz de resolución, escaso para voz grave (F0 ≈ 85 Hz) | Media | Medio | Modo conmutable de 2048. Evaluar con voz real en M5. |
 | El proyecto muere por falta de recompensa intermedia | Media | Alto | Cada milestone produce algo audible y usable ese mismo día. |
-| **`onnxruntime-gpu` oficial no trae kernels sm_120 y cae a CPU en SILENCIO** | **Alta** | **Alto** | Spike **N0** antes que nada: verificar que `CUDAExecutionProvider` carga de verdad en la RTX 5060. Usar builds de la comunidad con sm_120. `FR-40` lo comprueba en cada arranque. |
+| **`onnxruntime-gpu` oficial no trae kernels sm_120 y cae a CPU en SILENCIO** | ~~Alta~~ **Resuelto en N0** | **Alto** | Spike **N0**: el `onnxruntime-gpu` 1.32 oficial (CUDA 13) ejecuta en sm_120, comprobado en el perfil de cada nodo. El riesgo de caer a CPU en silencio sigue existiendo ante un entorno mal montado: `FR-40` lo comprueba en cada arranque. |
 | Blackwell (sm_120) rompe también PyTorch estable | Alta | Medio | Sólo afecta si hay que entrenar o exportar modelos. Se usan modelos ya exportados a ONNX. |
 | Pausas del recolector de basura de Python pierden bloques | Media | Medio | El fallback de `FR-36` convierte una pausa en un bloque seco, no en un corte. Medir con `FR-41`. |
 | 150 ms resultan insoportables al conversar | Media | **Alto** | Se descubre en N0, no en N4. El Modo Cuerpo queda como alternativa real a 35 ms. |

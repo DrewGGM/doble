@@ -24,6 +24,26 @@ jobs:
           pipx run --spec clang-format==19.1.1 clang-format --dry-run --Werror
           $(git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h')
 
+  # doble-infer sin GPU ni descargas: modelos ONNX sintéticos en los tests.
+  doble-infer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: doble-infer
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v10
+
+      - name: Dependencias (sin CUDA ni exportador)
+        run: uv sync --locked
+
+      - name: ruff
+        run: uvx ruff check .
+
+      - name: pytest
+        run: uv run pytest
+
   build-and-test:
     runs-on: windows-latest
     steps:

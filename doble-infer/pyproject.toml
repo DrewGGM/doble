@@ -1,0 +1,56 @@
+[project]
+name = "doble-infer"
+version = "0.1.0"
+description = "Proceso de inferencia del Modo Identidad de Doble: conversion de voz RVC en ONNX"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "onnxruntime-gpu>=1.22",
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "nvidia-ml-py>=12.560",
+]
+
+[project.optional-dependencies]
+# Las DLL de CUDA y cuDNN como paquetes de pip: sin ellas onnxruntime-gpu
+# solo puede ejecutar en CPU. Van aparte para que la CI (sin GPU) no
+# descargue gigas de bibliotecas que no va a usar.
+cuda = ["onnxruntime-gpu[cuda,cudnn]>=1.22"]
+# Solo para exportar modelos a ONNX. El proceso en vivo no importa torch.
+export = [
+    "torch>=2.6",
+    "transformers>=4.45",
+    "onnx>=1.17",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "onnx>=1.17",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["uv_build>=0.8,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "RUF", "SIM", "BLE"]
+# Concatenar listas de nodos ONNX se lee mejor que desempaquetarlas.
+ignore = ["RUF005"]

@@ -13,6 +13,45 @@ Escribe aquí en cuanto observes algo, aunque sea desordenado. El orden se arreg
 
 ---
 
+## N0 — El spike neuronal
+
+Medido el 2026-12-20 en la RTX 5060 Laptop (driver 621.24), con la GPU compartida con otros
+procesos. Comandos: `python tools/n0-spike/check_gpu.py` y, en `doble-infer/`,
+`uv run python -m doble_infer.bench --wav voz.wav`.
+
+| Dato | Valor |
+|---|---|
+| `onnxruntime-gpu` | 1.32.0 oficial de PyPI, CUDA 13, extras `[cuda,cudnn]` |
+| Proveedor que ejecutó cada nodo (perfil) | `CUDAExecutionProvider` en ContentVec, RMVPE y la voz |
+| GPU contra CPU, matmul 1024×1024 | 2.1 ms contra 8–9 ms (3.8–4.4×) |
+| VRAM de los tres modelos cargados | ≈ 1.77 GB |
+| Carga inicial / cambio de voz | 3.4 s / 0.7 s |
+| fp16 | No compensa: RMVPE 21.9 → 20.6 ms, ContentVec 8.4 → 7.6 ms |
+
+Latencia de una inferencia a 48 kHz, fp32, salida = chunk + 10 ms, 1 s de contexto:
+
+| Chunk | p50 | p95 | p99 |
+|---|---|---|---|
+| 40 ms | 54.0 ms | 75.7 ms | 88.7 ms |
+| 80 ms | 53.4 ms | 61.8 ms | 62.9 ms |
+| 100 ms | 74.9 ms | 85.4 ms | 87.2 ms |
+| 150 ms | 73.9 ms | 84.2 ms | 87.2 ms |
+| 200 ms | 54.0 ms | 62.8 ms | 65.0 ms |
+
+Por etapas: remuestreo ≈ 1 ms, ContentVec ≈ 9 ms, RMVPE ≈ 24 ms (2–4 ms son el mel en numpy),
+sintetizador ≈ 21 ms. El coste apenas depende del chunk: domina el trabajo sobre el contexto, no
+sobre el trozo nuevo. Con 0.5 s de contexto la mediana baja a 52–58 ms; con 2 s sube a 65–75 ms.
+Con la GPU cargada al 30–75 % por otro proceso, el primer barrido dio 230–340 ms.
+
+Render offline (eSpeak, chunks de 100 ms, modelo base preentrenado, que no es una voz de
+personaje): sin NaN, nivel de salida 0.100 frente a 0.087 de entrada, correlación de energía por
+trama 0.78, desviación mediana de tono −8 cents, 91 % de tramas a menos de 50 cents.
+
+**Pendiente de verificación manual:** oírlo (N0.3) y juzgar si el retardo deja conversar
+(puerta b). Eso no lo decide un script.
+
+---
+
 ## M0 — La medición que decide el proyecto
 
 *Rellenar tras seguir [`routing-windows.md`](routing-windows.md).*

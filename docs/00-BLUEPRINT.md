@@ -362,6 +362,20 @@ No es un milestone, es una comprobación. Existe porque tu RTX 5060 es Blackwell
 > existe en esta máquina. Si falla (b), el proyecto vuelve a ser el Modo Cuerpo y te ahorras dos
 > meses.
 
+**Resultado (2026-12-20).** Datos completos en [`dsp-notes.md`](dsp-notes.md#n0--el-spike-neuronal).
+
+- [x] N0.1 — No hizo falta una build de la comunidad: el `onnxruntime-gpu` 1.32.0 oficial (CUDA 13)
+      con los extras `[cuda,cudnn]` trae kernels para sm_120.
+- [x] N0.2 — `check_gpu.py` lee en el perfil de ONNX Runtime qué proveedor ejecutó cada nodo:
+      `CUDAExecutionProvider`, 3.8–4.4× más rápido que la CPU en el mismo grafo.
+- [ ] N0.3 — **Pendiente de verificación manual**: oír la conversión y juzgar el retardo. Sustituto
+      objetivo: un render offline con el modelo base (sin NaN, energía correlada 0.78 con la
+      entrada, 91 % de tramas a menos de 50 cents del F0 esperado).
+- [x] Puerta (a), en el límite: la cadena RVC completa (ContentVec + RMVPE + sintetizador) corre
+      entera en CUDA con mediana de 53–60 ms y p99 de 63–90 ms con 1 s de contexto. Con la GPU
+      compartida con otros procesos llegó a 230–340 ms.
+- [ ] Puerta (b) — **pendiente de verificación manual** (oído).
+
 ### M0 — Viabilidad de audio · 1 semana
 
 Entorno de compilación, ruteo de Windows montado, y **medición de la latencia round-trip real** con
