@@ -83,6 +83,10 @@ APVTS::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { ParamID::phaseLocking, kBodyLabLayoutVersion }, "Bloqueo de fase",
         true));
+    // ADR-003: N = 1024 por defecto; 2048 resuelve mejor una voz grave a cambio de 21 ms.
+    layout.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { ParamID::fftSize, kBodyLabLayoutVersion }, "Trama",
+        juce::StringArray { "1024 (21 ms)", "2048 (43 ms)" }, 0));
 
     return layout;
 }

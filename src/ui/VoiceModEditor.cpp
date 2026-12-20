@@ -24,6 +24,7 @@ constexpr int kSpectrumHeight = 180;
 constexpr int kLabRowHeight = 28;
 constexpr int kLabLabelWidth = 120;
 constexpr int kLabToggleWidth = 150;
+constexpr int kLabComboWidth = 130;
 constexpr int kLabGap = 8;
 constexpr int kSectionGap = 16;
 constexpr int kMargin = 16;
@@ -72,6 +73,13 @@ VoiceModEditor::VoiceModEditor (VoiceModProcessor& p)
     phaseLockingButton.setColour (juce::ToggleButton::tickDisabledColourId, kInk);
     phaseLockingButton.setTooltip ("Apagalo para oir la phasiness que quita (experimento de M4)");
     addAndMakeVisible (phaseLockingButton);
+
+    fftSizeBox.addItemList (processor.apvts.getParameter (ParamID::fftSize)->getAllValueStrings(),
+                            1);
+    fftSizeBox.setTooltip ("Trama de la STFT: 2048 separa mejor los armonicos de una voz grave");
+    addAndMakeVisible (fftSizeBox);
+    fftSizeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        processor.apvts, ParamID::fftSize, fftSizeBox);
     phaseLockingAttachment = std::make_unique<ButtonAttachment> (
         processor.apvts, ParamID::phaseLocking, phaseLockingButton);
 
@@ -185,6 +193,8 @@ void VoiceModEditor::resized()
     spectrumView.setBounds (area.removeFromTop (kSpectrumHeight));
     area.removeFromTop (kLabGap);
     auto lab = area.removeFromTop (kLabRowHeight);
+    fftSizeBox.setBounds (lab.removeFromRight (kLabComboWidth));
+    lab.removeFromRight (kLabGap);
     phaseLockingButton.setBounds (lab.removeFromRight (kLabToggleWidth));
     cepstralOrder.label.setBounds (lab.removeFromLeft (kLabLabelWidth));
     cepstralOrder.slider.setBounds (lab);

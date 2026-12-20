@@ -41,7 +41,10 @@ public:
     static constexpr double kModeCrossfadeSeconds = 0.05;
 
     /** Reserva TODO. Después de esto, process() no asigna memoria jamás. */
-    void prepare (double sampleRate, int maxBlockSize, const ChunkLayout& identityLayout);
+    void prepare (double sampleRate,
+                  int maxBlockSize,
+                  const ChunkLayout& identityLayout,
+                  int bodyFftOrder = StftEngine::kDefaultFftOrder);
     void prepare (double sampleRate, int maxBlockSize);
 
     void reset() noexcept;

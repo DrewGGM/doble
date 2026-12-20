@@ -4,6 +4,7 @@
 #include "Signals.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -18,10 +19,16 @@ namespace
 {
 constexpr double kSampleRate = kTestSampleRate;
 
-std::vector<float> runBody (std::vector<float> signal, const EngineParameters& params)
+std::vector<float> runBody (std::vector<float> signal,
+                            const EngineParameters& params,
+                            int fftOrder = StftEngine::kDefaultFftOrder)
 {
     VoiceEngine engine;
-    engine.prepare (kSampleRate, 512);
+    engine.prepare (kSampleRate, 512,
+                    ChunkLayout::fromMilliseconds (
+                        kSampleRate, VoiceEngine::kDefaultChunkMs, VoiceEngine::kDefaultCrossfadeMs,
+                        VoiceEngine::kDefaultContextMs, VoiceEngine::kDefaultDeadlineMs),
+                    fftOrder);
     for (size_t pos = 0; pos + 512 <= signal.size(); pos += 512)
         engine.process (signal.data() + pos, 512, params);
     return signal;
@@ -143,4 +150,115 @@ TEST_CASE ("VoiceEngine mueve el tono sin mover las formantes", "[engine][m4]")
             CHECK (kept < 5.0f);
             CHECK (kept < dragged / 2.0f);
         }
+}
+
+// ═════════════════════════════════════════════════════════════════════
+// TEST 4 — Formantes independientes. Una voz de 150 Hz con formante en
+// 800 Hz y formantShift de +12 st: el pico de la envolvente de la salida
+// aparece en 1600 ± 50 Hz y F0 no cambia. La tesis del proyecto como
+// aserción, con N = 1024 y con N = 2048.
+//
+// No vale para cualquier voz: lo que la envolvente cepstral no alcanza a
+// seguir de un formante agudo se queda en el residuo y no se mueve. Con
+// N = 2048 los armónicos se resuelven tanto que ese resto pesa: con F0 de
+// 120 Hz el pico medido cae en 1125 Hz, y con 200 Hz en 1688 (dsp-notes, M5).
+// ═════════════════════════════════════════════════════════════════════
+TEST_CASE ("VoiceEngine sube las formantes una octava sin tocar el tono", "[engine][m5]")
+{
+    for (const int fftOrder : { StftEngine::kDefaultFftOrder, StftEngine::kDefaultFftOrder + 1 })
+    {
+        INFO ("N = " << (1 << fftOrder));
+        EngineParameters params;
+        params.formantRatio = 2.0f;
+        const auto output = runBody (formantVoice (48128, 150.0f, 800.0f), params, fftOrder);
+
+        CHECK (std::abs (f0After (output, 12000) - 150.0f) < 1.5f);
+
+        constexpr int kOrder = 10;
+        SpectralEnvelope envelope (kOrder);
+        envelope.prepare();
+        const auto magnitudes = magnitudesAt (output, kAnalysisAt, kOrder);
+        std::vector<float> shape (magnitudes.size());
+        envelope.estimate (magnitudes.data(), shape.data());
+        CHECK (std::abs (peakHz (shape, kOrder, 200.0f, 6000.0f) - 1600.0f) <= 50.0f);
+    }
+}
+
+// Las dos cosas a la vez, cada una por su lado: el tono baja una cuarta y
+// las formantes suben una quinta. Los armónicos nuevos siguen la envolvente
+// desplazada por las formantes, no la original.
+TEST_CASE ("VoiceEngine mueve tono y formantes por separado", "[engine][m5]")
+{
+    for (const int fftOrder : { StftEngine::kDefaultFftOrder, StftEngine::kDefaultFftOrder + 1 })
+    {
+        INFO ("N = " << (1 << fftOrder));
+        const auto input = formantVoice (48128, 160.0f, { 700.0f, 1800.0f }, 150.0f);
+        EngineParameters params;
+        params.pitchRatio = 0.75f;
+        params.formantRatio = 1.5f;
+        const auto output = runBody (input, params, fftOrder);
+
+        CHECK (std::abs (f0After (output, 12000) - 120.0f) < 1.2f);
+
+        const auto envelope = envelopeOf (input);
+        const float followed = harmonicSpreadDb (output, envelope, 120.0f, 1.5f);
+        const float original = harmonicSpreadDb (output, envelope, 120.0f, 1.0f);
+        INFO ("siguen la desplazada a " << followed << " dB; la original, a " << original << " dB");
+        CHECK (followed < 5.0f);
+        CHECK (followed < original / 2.0f);
+    }
+}
+
+// ADR-003: con N = 2048 el Modo Cuerpo sigue siendo transparente con todo
+// neutro, con el doble de latencia.
+TEST_CASE ("VoiceEngine con N = 2048 devuelve la entrada retrasada 2048 muestras", "[engine][m5]")
+{
+    const auto input = sine (24064, 220.0f);
+    const auto output = runBody (input, EngineParameters {}, StftEngine::kDefaultFftOrder + 1);
+
+    const size_t fadeIn = static_cast<size_t> (kSampleRate * SafetyLimiter::kFadeInMs / 1000.0);
+    float worst = 0.0f;
+    for (size_t i = fadeIn; i + 2048 < output.size(); ++i)
+        worst = std::max (worst, std::abs (output[i + 2048] - input[i]));
+    CHECK (worst < 1.0e-3f);
+}
+
+// §4.5: lo que cuesta un bloque con el Modo Cuerpo entero en marcha, frente
+// a su presupuesto (blockSize / sampleRate). Oculto: mide la máquina, no el
+// código, y en la CI (con AddressSanitizer en Debug) no diría nada útil.
+TEST_CASE ("Coste de processBlock con tono y formantes", "[.][perf]")
+{
+    constexpr int kBlock = 512;
+    const double budgetMicros = 1.0e6 * kBlock / kSampleRate;
+    for (const int fftOrder : { StftEngine::kDefaultFftOrder, StftEngine::kDefaultFftOrder + 1 })
+    {
+        VoiceEngine engine;
+        engine.prepare (kSampleRate, kBlock,
+                        ChunkLayout::fromMilliseconds (kSampleRate, VoiceEngine::kDefaultChunkMs,
+                                                       VoiceEngine::kDefaultCrossfadeMs,
+                                                       VoiceEngine::kDefaultContextMs,
+                                                       VoiceEngine::kDefaultDeadlineMs),
+                        fftOrder);
+        EngineParameters params;
+        params.pitchRatio = 0.8f;
+        params.formantRatio = 1.2f;
+
+        auto voice =
+            formantVoice (static_cast<size_t> (kSampleRate) * 10, 140.0f, { 700.0f, 1800.0f });
+        std::vector<double> micros;
+        for (size_t pos = 0; pos + kBlock <= voice.size(); pos += kBlock)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            engine.process (voice.data() + pos, kBlock, params);
+            micros.push_back (
+                std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - start)
+                    .count());
+        }
+        std::sort (micros.begin(), micros.end());
+        const double p50 = micros[micros.size() / 2];
+        const double p99 = micros[micros.size() * 99 / 100];
+        WARN ("N = " << (1 << fftOrder) << ": p50 " << p50 << " us, p99 " << p99 << " us de "
+                     << budgetMicros << " (" << 100.0 * p99 / budgetMicros << " %)");
+        CHECK (p99 < 0.7 * budgetMicros);
+    }
 }

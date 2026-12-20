@@ -543,6 +543,11 @@ a la pantalla.
   los bins de la región conservan respecto al pico la fase que tenían; sin él (el A/B de M4,
   parámetro `phaseLocking`), cada bin acumula la suya. Con razón exactamente 1 los bins no se
   tocan.
+- **Formantes**: la envolvente de la trama se reescala con `SpectralEnvelope::warp` y multiplica
+  al residuo ya desplazado. Tono y formantes se suavizan trama a trama en 20 ms.
+- **Trama N = 1024 / 2048** (el conmutador de ADR-003): parámetro `fftSize`. Un cambio lo aplica
+  el temporizador del controlador en el hilo de mensajes, con el procesado suspendido; el proceso
+  de inferencia sigue en marcha porque la geometría del Modo Identidad no cambia.
 - **Audio → UI por `SpectrumFifo`**: un `juce::AbstractFifo` de tres tramas (espectro, envolvente
   y envolvente desplazada, F0 y razón de tono), con la memoria reservada una vez para N = 2048.
   Si la UI no ha recogido, la trama se descarta. F1, F2 y F3 los busca la UI sobre la envolvente,
@@ -553,13 +558,19 @@ a la pantalla.
 también en Modo Identidad, así que el F0 detectado sirve para acercar el tono previo (FR-42).
 
 **Negativas:** a N = 1024 dos formantes vecinas se empujan hasta unos 100 Hz; los marcadores son
-aproximados, como dice FR-26.
+aproximados, como dice FR-26. La envolvente de orden 60 alisa sobre unos 800 Hz: lo que no
+alcanza de un formante agudo se queda en el residuo y no se mueve con las formantes. Con
+N = 1024 apenas se nota; con N = 2048, que resuelve mejor los armónicos, el test 4 mide el pico
+en 1125 Hz en vez de 1600 para F0 = 120 Hz, y en 1688 para F0 = 200 Hz.
 
 ### Alternativas consideradas
 1. **Envolvente verdadera (*true envelope*) o LPC.** Siguen mejor los picos, pero iteran o pueden
    volverse inestables al modificarlas (ADR-002). Quedan para el cuaderno.
 2. **YIN para F0.** Precisión parecida; McLeod sale directo de la misma autocorrelación por FFT.
-3. **Estirar el espectro bin a bin** (cada bin de salida lee el de entrada en j / razón), el
+3. **Envolvente verdadera para el residuo.** Pasaría por los picos de los armónicos y dejaría el
+   residuo plano, lo que arreglaría el formante a medias de N = 2048, a cambio de unas 20
+   iteraciones de dos FFT por trama. Queda como mejora si la escucha lo pide (blueprint §8).
+4. **Estirar el espectro bin a bin** (cada bin de salida lee el de entrada en j / razón), el
    phase vocoder de manual. Rechazada por medida: estira también el lóbulo de cada parcial, que
    es como acortar la ventana, y la salida late a la frecuencia de las tramas. Un seno de 220 Hz
    subido una octava medía 63 Hz en el detector, por el batido.

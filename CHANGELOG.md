@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido — 2026-12-20 · M5, las formantes independientes
+- `formantShift` actúa: la envolvente se reescala por su lado y multiplica al residuo desplazado.
+  Test 4 del blueprint en verde con N = 1024 y 2048.
+- Conmutador de trama N = 1024 / 2048 (`fftSize`, ADR-003) con el audio en marcha y la latencia
+  nueva declarada al host.
+- Medido: con N = 2048 las formantes se mueven de forma menos completa en voces de 120 y 200 Hz
+  (ADR-010); un bloque cuesta el 5.4 % de su presupuesto en el p99.
+
 ### Añadido — 2026-12-20 · M4, el tono
 - `PhaseVocoder`: desplazamiento de tono sobre el residuo, llevando cada pico con su región a su
   frecuencia nueva, con bloqueo de fase por picos (parámetro `phaseLocking` para el A/B). El tono

@@ -27,10 +27,12 @@ void BodyMode::prepare (double sampleRate, int fftOrder)
     vocoder.prepare (stft->getFftSize(), stft->getHopSize());
     pitchDetector.prepare (sampleRate);
     pitch.reset (sampleRate / stft->getHopSize(), EngineParameters::kSmoothingSeconds);
+    formant.reset (sampleRate / stft->getHopSize(), EngineParameters::kSmoothingSeconds);
 
     const auto numBins = static_cast<size_t> (stft->getNumBins());
     magnitudes.assign (numBins, 0.0f);
     envelopeIn.assign (numBins, 0.0f);
+    envelopeOut.assign (numBins, 0.0f);
     residual.assign (numBins, {});
     reset();
 }
@@ -41,12 +43,14 @@ void BodyMode::reset() noexcept
     vocoder.reset();
     pitchDetector.reset();
     pitch.setCurrentAndTargetValue (pitch.getTargetValue());
+    formant.setCurrentAndTargetValue (formant.getTargetValue());
 }
 
 void BodyMode::process (float* samples, int numSamples, const EngineParameters& params) noexcept
 {
     order = params.cepstralOrder;
     pitch.setTargetValue (params.pitchRatio);
+    formant.setTargetValue (params.formantRatio);
     vocoder.setPhaseLocking (params.phaseLocking);
     pitchDetector.process (samples, numSamples);
     stft->process (samples, numSamples, &BodyMode::processFrame, this);
@@ -74,13 +78,17 @@ void BodyMode::transform (juce::dsp::Complex<float>* bins, int numBins) noexcept
     const float pitchRatio = pitch.getNextValue();
     vocoder.process (residual.data(), numBins, pitchRatio);
 
+    // El filtro: la envolvente se reescala por su lado, y por eso tono y
+    // formantes son independientes (la tesis, test 4).
+    SpectralEnvelope::warp (envelopeIn.data(), envelopeOut.data(), numBins, formant.getNextValue());
+
     for (int k = 0; k < numBins; ++k)
     {
         const auto at = static_cast<size_t> (k);
-        bins[k] = residual[at] * envelopeIn[at];
+        bins[k] = residual[at] * envelopeOut[at];
     }
 
-    spectrum.push (magnitudes.data(), envelopeIn.data(), envelopeIn.data(), numBins,
+    spectrum.push (magnitudes.data(), envelopeIn.data(), envelopeOut.data(), numBins,
                    pitchDetector.getF0(), pitchRatio);
 }
 

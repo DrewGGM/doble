@@ -22,7 +22,8 @@ IdentityController::IdentityController (juce::AudioProcessor& p,
       bridge (e.getIdentityStream()),
       modeParam (state.getRawParameterValue (ParamID::mode)),
       chunkParam (state.getRawParameterValue (ParamID::chunkMs)),
-      pitchParam (state.getRawParameterValue (ParamID::identityPitch))
+      pitchParam (state.getRawParameterValue (ParamID::identityPitch)),
+      fftSizeParam (state.getRawParameterValue (ParamID::fftSize))
 {
     startTimerHz (kRefreshHz);
 }
@@ -64,6 +65,12 @@ int IdentityController::selectedChunkMs() const noexcept
     return kChunkChoicesMs[static_cast<size_t> (index)];
 }
 
+int IdentityController::selectedFftOrder() const noexcept
+{
+    return fftSizeParam->load() > 0.5f ? StftEngine::kDefaultFftOrder + 1
+                                       : StftEngine::kDefaultFftOrder;
+}
+
 bool IdentityController::isIdentityMode() const noexcept { return modeParam->load() > 0.5f; }
 
 void IdentityController::prepare (double rate, int blockSize)
@@ -71,23 +78,26 @@ void IdentityController::prepare (double rate, int blockSize)
     const juce::ScopedLock sl (lock);
     const int chunkMs = selectedChunkMs();
     const auto layout = layoutFor (rate, chunkMs, blockSize);
+    const int fftOrder = selectedFftOrder();
 
     // Los hosts llaman a prepareToPlay a menudo. Con la misma geometría, el
     // proceso y sus grafos CUDA siguen calientes: sólo se rehace el stream.
     if (bridgeStarted && rate == sampleRate.load() && layout == preparedLayout)
     {
-        bridge.reprepareStream ([&] { engine.prepare (rate, blockSize, layout); }, blockSize);
+        bridge.reprepareStream ([&] { engine.prepare (rate, blockSize, layout, fftOrder); },
+                                blockSize);
     }
     else
     {
         bridge.stop();
         bridgeStarted = false;
-        engine.prepare (rate, blockSize, layout);
+        engine.prepare (rate, blockSize, layout, fftOrder);
     }
 
     sampleRate = rate;
     maxBlockSize = blockSize;
     preparedLayout = layout;
+    preparedFftOrder = fftOrder;
     updateLatency();
     // El proceso lo arranca el temporizador, en el hilo de mensajes: leer la
     // voz guardada (un ValueTree) desde el hilo del host sería una carrera.
@@ -151,6 +161,8 @@ void IdentityController::timerCallback()
     // distintos dan la misma y no hace falta reiniciar nada.
     if (! (layoutFor (sampleRate.load(), selectedChunkMs(), maxBlockSize) == preparedLayout))
         applyChunkChange();
+    else if (selectedFftOrder() != preparedFftOrder)
+        applyFftChange();
 
     updateLatency();
     startBridgeIfNeeded();
@@ -164,9 +176,22 @@ void IdentityController::applyChunkChange()
     bridge.stop();
     bridgeStarted = false;
     preparedLayout = layoutFor (sampleRate.load(), selectedChunkMs(), maxBlockSize);
+    preparedFftOrder = selectedFftOrder();
 
     processor.suspendProcessing (true);
-    engine.prepare (sampleRate.load(), maxBlockSize, preparedLayout);
+    engine.prepare (sampleRate.load(), maxBlockSize, preparedLayout, preparedFftOrder);
+    processor.suspendProcessing (false);
+}
+
+void IdentityController::applyFftChange()
+{
+    // La geometría del Modo Identidad no cambia: el proceso de inferencia
+    // sigue en marcha y sólo se rehace el stream, como en prepare().
+    preparedFftOrder = selectedFftOrder();
+    processor.suspendProcessing (true);
+    bridge.reprepareStream (
+        [&] { engine.prepare (sampleRate.load(), maxBlockSize, preparedLayout, preparedFftOrder); },
+        maxBlockSize);
     processor.suspendProcessing (false);
 }
 

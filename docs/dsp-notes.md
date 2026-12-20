@@ -171,6 +171,9 @@ eso el orden por defecto es 60 (ADR-010). Con tres formantes a 700, 1800 y 2900 
 marcadores caen a menos de 100 Hz de cada una. El detector de F0 mide un seno de 65 a 490 Hz a
 menos del 0.5 % y no se va a la octava con una voz de formante en 800 Hz.
 
+Con N = 1024 y orden 60 la envolvente junta dos formantes a menos de unos 500 Hz (700 y
+1200 Hz salen como un solo pico en 844): lo verás en la «a».
+
 **Efecto del orden cepstral:** *(prueba 20, 40, 80 y describe qué cambia)*
 
 ---
@@ -209,6 +212,16 @@ El momento de la verdad. Con `pitchShift` a −5 st:
   (Esta decisión cierra ADR-003.)
 
 **Observaciones:**
+
+*Medido por los tests (2026-12-20), para decidir con datos además de con el oído:* el test 4 pasa
+con N = 1024 y con N = 2048 (voz de 150 Hz, formante de 800 Hz subido una octava: pico en 1594 y
+1641 Hz). Pero con N = 2048 y F0 = 120 Hz el pico cae en 1125 Hz, y con F0 = 200 Hz en 1688. La
+envolvente de orden 60 alisa sobre unos 800 Hz y no llega a la punta de un formante agudo; esa
+punta se queda en el residuo, y el residuo no se mueve con las formantes. Con N = 2048 los
+armónicos se resuelven mejor y esa punta pesa más. Es decir: 2048 separa mejor los armónicos de
+una voz grave (bueno para el tono) y mueve las formantes de forma menos completa (malo para la
+tesis). Un bloque de 512 muestras cuesta 578 µs en el p99 con los dos modos procesando, el 5.4 %
+del presupuesto, con cualquiera de las dos N.
 
 ---
 

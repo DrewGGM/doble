@@ -48,6 +48,8 @@ private:
     LabelledSlider cepstralOrder; // laboratorio: dónde se corta fuente / filtro
     juce::ToggleButton phaseLockingButton { "Bloqueo de fase" };
     std::unique_ptr<ButtonAttachment> phaseLockingAttachment;
+    juce::ComboBox fftSizeBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> fftSizeAttachment;
 
     juce::TextButton panicButton { "PANICO" };
     std::unique_ptr<ButtonAttachment> panicAttachment;

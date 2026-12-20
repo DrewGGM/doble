@@ -574,6 +574,25 @@ formantes independientes (M5). Ya no bloquean nada. Dos razones para hacerlos ig
 - [ ] Cómo suena: la phasiness, el A/B del bloqueo y las oclusivas — **pendiente de
       verificación manual** (oído).
 
+**Estado M5 (2026-12-20).**
+
+- [x] Formantes independientes (FR-10, FR-14): la envolvente se reescala por su lado y el residuo
+      desplazado se multiplica por ella. Test 4 del blueprint: una voz de 150 Hz con formante en
+      800 Hz y +12 st de formantes da el pico de la envolvente en 1600 ± 50 Hz y el mismo F0, con
+      N = 1024 y con N = 2048.
+- [x] Tono y formantes a la vez, cada uno por su lado: con el tono ×0.75 y las formantes ×1.5,
+      los armónicos nuevos siguen la envolvente desplazada a menos de 5 dB.
+- [x] Conmutador de trama N = 1024 / 2048 (ADR-003, FR-5): se cambia con el audio en marcha
+      desde el hilo de mensajes y el host recibe la latencia nueva (test). Con N = 2048 y todo
+      neutro el motor sigue devolviendo la entrada, 2048 muestras después.
+- [x] Coste medido en esta máquina (test oculto `[perf]`): p99 de 578 µs por bloque de 512 a
+      48 kHz con los dos modos procesando, el 5.4 % del presupuesto, con N = 1024 y 2048.
+- [ ] Qué combinación suena más creíble, y si N = 2048 se queda por defecto con tu voz grave (el
+      punto de decisión de ADR-003) — **pendiente de verificación manual** (oído). Dato para
+      decidir: con N = 2048 los armónicos de una voz grave se resuelven mejor, pero lo que la
+      envolvente no alcanza de un formante agudo se queda en el residuo y no se mueve; con
+      F0 = 120 Hz el test 4 mide el pico en 1125 Hz en vez de 1600 (dsp-notes, M5).
+
 ### M7 — Cuaderno y cierre · 3 días
 
 `dsp-notes.md`, README con la guía de ruteo, ADRs cerrados.
@@ -609,7 +628,10 @@ funciona pero no sé por qué".
 | ¿Repo público o privado? | Afecta licencia (ADR-001) y nivel de documentación |
 | ¿Hace falta fp16? **Decidido: no por defecto.** Ahorraría ~4 ms por chunk, pero ContentVec deriva un 1.5 % y su efecto en la voz nadie lo ha oído. Queda como mejora futura (no está implementado como opción): convertir RMVPE cuesta 2.9 s al cargar y una copia de 172 MB en disco | Margen de plazo en GPUs más lentas o cargadas (N4) |
 | ¿Hace falta SOLA en las costuras? No se implementa hasta la escucha manual (ADR-009, alternativa 2) | Calidad de las costuras (N2) |
+| ¿N = 1024 o 2048 por defecto en el Modo Cuerpo? Se decide oyendo tu voz grave con el conmutador; datos en ADR-010 y dsp-notes (M5) | Cierra ADR-003 |
+| ¿Envolvente verdadera para el residuo? Sólo si la escucha encuentra formantes que no se mueven del todo con N = 2048 (ADR-010, alternativa 3) | Calidad del Modo Cuerpo con N = 2048 |
 
 **Riesgos que siguen abiertos:** la latencia de ruteo de Windows (se resuelve o mata el proyecto en
-M0) · la "phasiness" del phase vocoder (se evalúa en M4) · si N = 1024 basta para voz grave (se
-decide en M5) · el abandono por curva de C++ (mitigado por el ritmo de milestones).
+M0) · la "phasiness" del phase vocoder (se evalúa al oído; el A/B está en la UI) · si N = 1024
+basta para voz grave (el conmutador existe; la decisión es de oído, con los datos de M5) · el
+abandono por curva de C++ (mitigado por el ritmo de milestones).

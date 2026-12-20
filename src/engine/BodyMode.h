@@ -21,11 +21,12 @@ namespace mv
         env       = SpectralEnvelope::estimate(|X|)        ← EL FILTRO
         residual  = X / max(env, eps)                      ← LA FUENTE
         residual' = PhaseVocoder::shift(residual, tono)
-        X'        = env · residual'
+        env'      = SpectralEnvelope::warp(env, formantes)
+        X'        = env' · residual'
 
-    Con el tono en 0 la trama sale igual que entró (test 2). La razón de tono
-    se suaviza trama a trama en 20 ms (FR-18), y cada trama de análisis sale
-    además hacia la UI por SpectrumFifo.
+    Con tono y formantes en 0 la trama sale igual que entró (test 2). Las dos
+    razones se suavizan trama a trama en 20 ms (FR-18), y cada trama de
+    análisis sale además hacia la UI por SpectrumFifo.
 */
 class BodyMode
 {
@@ -60,11 +61,13 @@ private:
     SpectrumFifo spectrum;
     int order = SpectralEnvelope::kDefaultCepstralOrder; // el del bloque en curso
 
-    // Razón por trama: avanza una vez por salto, no por muestra.
+    // Razones por trama: avanzan una vez por salto, no por muestra.
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> pitch { 1.0f };
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> formant { 1.0f };
 
     std::vector<float> magnitudes;
     std::vector<float> envelopeIn;
+    std::vector<float> envelopeOut;
     std::vector<juce::dsp::Complex<float>> residual;
 };
 

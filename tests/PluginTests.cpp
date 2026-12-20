@@ -169,6 +169,7 @@ TEST_CASE ("Los parametros del contrato existen con su valor por defecto", "[plu
         // Layout v3: el laboratorio del Modo Cuerpo.
         { "cepstralOrder", 10.0f, 100.0f, 60.0f },
         { "phaseLocking", 0.0f, 1.0f, 1.0f },
+        { "fftSize", 0.0f, 1.0f, 0.0f },
     };
 
     for (const auto& e : contract)
@@ -306,6 +307,37 @@ TEST_CASE ("El bypass respeta la latencia declarada", "[plugin][contract]")
     }
 
     REQUIRE (found == kImpulseBlock * kBlockSize + latency);
+}
+
+// ADR-003: cambiar la trama del Modo Cuerpo con el audio en marcha rehace los
+// buffers desde el hilo de mensajes y declara al host la latencia nueva.
+TEST_CASE ("Cambiar la trama a 2048 declara la latencia nueva", "[plugin][contract]")
+{
+    ProcessorFixture f;
+    f.set (ParamID::mode, 0.0f);
+    f.processor->prepareToPlay (kSampleRate, kBlockSize);
+    REQUIRE (f.processor->getLatencySamples() == 1024);
+
+    f.set (ParamID::fftSize, 1.0f);
+    juce::Thread::sleep (150); // más que un tick del temporizador del controlador
+    juce::Timer::callPendingTimersSynchronously();
+    REQUIRE (f.processor->getLatencySamples() == 2048);
+
+    // Y el audio sale con esa latencia: un impulso, 2048 muestras después.
+    juce::AudioBuffer<float> buffer (1, kBlockSize);
+    juce::MidiBuffer midi;
+    int found = -1;
+    for (int block = 0; block < 12 && found < 0; ++block)
+    {
+        buffer.clear();
+        if (block == 4)
+            buffer.setSample (0, 0, 0.5f);
+        f.processor->processBlock (buffer, midi);
+        for (int i = 0; i < kBlockSize; ++i)
+            if (std::abs (buffer.getSample (0, i)) > 0.25f)
+                found = block * kBlockSize + i;
+    }
+    REQUIRE (found == 4 * kBlockSize + 2048);
 }
 
 // FR-23: rampa de entrada tras parar y reanudar (reset del host) y tras

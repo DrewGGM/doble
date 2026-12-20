@@ -8,11 +8,12 @@
 namespace mv
 {
 /**
-    El lado del hilo de mensajes del Modo Identidad: arranca y para el
-    puente, aplica los cambios de modo, de chunk (FR-38) y de voz (FR-39), y
-    mantiene al día la latencia que se declara al host.
+    El lado del hilo de mensajes del motor: arranca y para el puente del
+    Modo Identidad, aplica los cambios de modo, de chunk (FR-38), de voz
+    (FR-39) y de tamaño de trama del Modo Cuerpo (ADR-003), y mantiene al día
+    la latencia que se declara al host.
 
-    Nada de esto toca el hilo de audio. Cambiar el tamaño de chunk exige
+    Nada de esto toca el hilo de audio. Cambiar el chunk o la trama exige
     reservar buffers nuevos, así que se hace con el procesado suspendido.
 */
 class IdentityController : private juce::Timer
@@ -62,9 +63,13 @@ public:
     static bool isSupportedRate (double sampleRate) noexcept;
     int selectedChunkMs() const noexcept;
 
+    /** log2 de la N elegida para la STFT del Modo Cuerpo: 10 o 11. */
+    int selectedFftOrder() const noexcept;
+
 private:
     void timerCallback() override;
     void applyChunkChange();
+    void applyFftChange();
     void updateLatency();
     void startBridgeIfNeeded();
 
@@ -76,11 +81,13 @@ private:
     std::atomic<float>* modeParam = nullptr;
     std::atomic<float>* chunkParam = nullptr;
     std::atomic<float>* pitchParam = nullptr;
+    std::atomic<float>* fftSizeParam = nullptr;
 
     mutable juce::CriticalSection lock;     // prepareToPlay del host ↔ temporizador
     std::atomic<double> sampleRate { 0.0 }; // la lee la UI
     int maxBlockSize = 0;
     ChunkLayout preparedLayout;
+    int preparedFftOrder = StftEngine::kDefaultFftOrder;
     bool bridgeStarted = false;
     std::atomic<bool> voiceRestoredPending { false };
 };

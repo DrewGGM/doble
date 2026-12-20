@@ -27,9 +27,12 @@ void VoiceEngine::prepare (double sampleRate, int maxBlockSize)
                                             kDefaultContextMs, kDefaultDeadlineMs));
 }
 
-void VoiceEngine::prepare (double sampleRate, int maxBlockSize, const ChunkLayout& identityLayout)
+void VoiceEngine::prepare (double sampleRate,
+                           int maxBlockSize,
+                           const ChunkLayout& identityLayout,
+                           int bodyFftOrder)
 {
-    body.prepare (sampleRate, StftEngine::kDefaultFftOrder);
+    body.prepare (sampleRate, bodyFftOrder);
     identity.prepare (identityLayout);
     limiter.prepare (sampleRate);
     inputFadeStep = 1000.0f / (SafetyLimiter::kFadeInMs * static_cast<float> (sampleRate));
