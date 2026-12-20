@@ -29,6 +29,8 @@ if(MV_ASAN)
     string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
     string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
     add_compile_options(/fsanitize=address)
+    # El enlazado incremental no es compatible con ASan (aviso LNK4300).
+    add_link_options(/INCREMENTAL:NO)
 endif()
 
 # Warnings como errores solo en NUESTRAS fuentes (blueprint §4.4). Los
@@ -40,7 +42,7 @@ function(mv_strict_warnings)
     if(MSVC)
         set(flags /W4 /WX /external:anglebrackets /external:W0)
     else()
-        set(flags -Wall -Wextra)
+        set(flags -Wall -Wextra -Werror)
     endif()
     set_source_files_properties(${ARGN} PROPERTIES COMPILE_OPTIONS "${flags}")
 endfunction()

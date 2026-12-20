@@ -13,8 +13,8 @@ namespace mv
 
     Su trabajo es SÓLO cablear: leer parámetros, llamar al motor, no
     bloquear. Toda la lógica de voz vive en mv_core, que no sabe que JUCE
-    existe. Por eso este archivo no lleva tests (blueprint §5: "sin TDD en
-    el cableado de JUCE") y VoiceEngine sí.
+    existe. Sin TDD en el cableado de JUCE (blueprint §5), pero sí tests de
+    integración, contrato y smoke en tests/PluginTests.cpp.
 */
 class VoiceModProcessor : public juce::AudioProcessor
 {
@@ -24,8 +24,10 @@ public:
 
     void prepareToPlay (double sampleRate, int maxBlockSize) override;
     void releaseResources() override {}
+    void reset() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -55,6 +57,9 @@ private:
     /** Lee los atómicos y devuelve el snapshot del bloque (ADR-004).
         Seguro para el hilo de audio: sólo lecturas atómicas y aritmética. */
     EngineParameters readParameters() const noexcept;
+
+    /** Suma a mono, procesa y duplica a todos los canales de salida. */
+    void process (juce::AudioBuffer<float>& buffer, const EngineParameters& params) noexcept;
 
     VoiceEngine engine;
 

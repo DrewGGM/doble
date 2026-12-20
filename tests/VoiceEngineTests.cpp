@@ -79,11 +79,14 @@ TEST_CASE ("VoiceEngine no asigna memoria durante process", "[engine][rt-safety]
 
     auto buffer = makeSine (512, 220.0f);
 
+    // Parámetros lejos de la identidad: cuando M3-M6 los usen, este test
+    // auditará también esos caminos.
     EngineParameters params;
-    params.pitchRatio = 0.5f;   // parámetros no triviales a propósito:
-    params.formantRatio = 1.5f; // el camino rápido de identidad no debe
-    params.breath = 0.4f;       // ser el único que se audita.
+    params.pitchRatio = 0.5f;
+    params.formantRatio = 1.5f;
+    params.breath = 0.4f;
     params.jitter = 0.2f;
+    params.dryWet = 0.5f;
 
     {
         mv::test::ScopedAllocationTrap trap;
@@ -147,8 +150,9 @@ std::vector<float> runEngine (VoiceEngine& engine,
 }
 } // namespace
 
-// Con mezcla 0 % sale sólo el seco, retrasado lo mismo que el húmedo: el
-// A/B no salta en el tiempo (FR-27).
+// Seco y húmedo salen alineados: con mezcla al 50 %, un impulso sale como un
+// único impulso N muestras después. Si el seco no se retrasara, saldrían
+// dos impulsos de 0.25 separados N muestras (FR-27).
 TEST_CASE ("VoiceEngine alinea el camino seco con la latencia del humedo", "[engine][m2]")
 {
     VoiceEngine engine;
@@ -159,12 +163,12 @@ TEST_CASE ("VoiceEngine alinea el camino seco con la latencia del humedo", "[eng
     input[kImpulseAt] = 0.5f;
 
     EngineParameters params;
-    params.dryWet = 0.0f;
+    params.dryWet = 0.5f;
     const auto output = runEngine (engine, input, 512, params);
 
     const auto expectedAt = kImpulseAt + static_cast<size_t> (engine.getLatencySamples());
     REQUIRE (std::abs (output[expectedAt] - 0.5f) < 1.0e-4f);
-    REQUIRE (std::abs (output[expectedAt - 1]) < 1.0e-4f);
+    REQUIRE (std::abs (output[kImpulseAt]) < 1.0e-4f);
 }
 
 TEST_CASE ("VoiceEngine procesa bloques mayores que los preparados", "[engine][m2]")
@@ -200,4 +204,28 @@ TEST_CASE ("VoiceEngine avisa de entrada saturada", "[engine][m2]")
 
     engine.clearInputClip();
     REQUIRE_FALSE (engine.hasInputClipped());
+}
+
+// Si el pánico fue por un acople, al soltarlo no puede volver a sonar lo que
+// quedó dentro de la STFT y del camino seco.
+TEST_CASE ("VoiceEngine olvida el audio de antes del panico", "[engine][m2]")
+{
+    VoiceEngine engine;
+    engine.prepare (kSampleRate, 512);
+
+    auto loud = makeSine (4096, 440.0f, 0.9f);
+    for (size_t pos = 0; pos < loud.size(); pos += 512)
+        engine.process (loud.data() + pos, 512, EngineParameters {});
+
+    EngineParameters panic;
+    panic.panic = true;
+    std::vector<float> block (512, 0.9f);
+    engine.process (block.data(), 512, panic);
+
+    std::vector<float> silence (4096, 0.0f);
+    for (size_t pos = 0; pos < silence.size(); pos += 512)
+        engine.process (silence.data() + pos, 512, EngineParameters {});
+
+    for (const float s : silence)
+        REQUIRE (s == 0.0f);
 }

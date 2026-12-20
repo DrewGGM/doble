@@ -26,9 +26,17 @@ void VoiceModProcessor::prepareToPlay (double sampleRate, int maxBlockSize)
     setLatencySamples (engine.getLatencySamples());
 }
 
+void VoiceModProcessor::reset()
+{
+    // El host llama a reset al parar y reanudar (VST3 setProcessing): sin
+    // esto no habría rampa de entrada al volver (FR-23).
+    engine.reset();
+}
+
 bool VoiceModProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    // Mono in → mono out. El estéreo real es un non-goal explícito del PRD.
+    // Mono o estéreo, igual a la entrada y a la salida. El estéreo real es un
+    // non-goal del PRD: se suma a mono y sale duplicado.
     const auto& in = layouts.getMainInputChannelSet();
     const auto& out = layouts.getMainOutputChannelSet();
 
@@ -55,19 +63,43 @@ void VoiceModProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 {
     juce::ignoreUnused (midi);
 
+    // Snapshot del bloque: a partir de aquí los parámetros no cambian.
+    process (buffer, readParameters());
+}
+
+void VoiceModProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer,
+                                              juce::MidiBuffer& midi)
+{
+    juce::ignoreUnused (midi);
+
+    // El bypass del host tiene que respetar la latencia declarada: sale el
+    // seco retrasado por el mismo camino, sin volumen ni efecto, y con la
+    // rampa de mezcla para que conmutar no haga click. El limitador y el
+    // pánico siguen activos: no son desactivables (§4.2).
+    auto params = readParameters();
+    params.dryWet = 0.0f;
+    params.outputGain = 1.0f;
+    process (buffer, params);
+}
+
+void VoiceModProcessor::process (juce::AudioBuffer<float>& buffer,
+                                 const EngineParameters& params) noexcept
+{
     // Denormales: sin esto, las colas que decaen hacia cero pueden costar
     // un orden de magnitud más de CPU en x86.
     juce::ScopedNoDenormals noDenormals;
 
-    // Snapshot del bloque: a partir de aquí los parámetros no cambian.
-    const auto params = readParameters();
-
     const int numSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
 
-    // Mono: si llegan dos canales, se procesa el primero y se copia.
+    for (int ch = 1; ch < numChannels; ++ch)
+        buffer.addFrom (0, 0, buffer, ch, 0, numSamples);
+    if (numChannels > 1)
+        buffer.applyGain (0, 0, numSamples, 1.0f / static_cast<float> (numChannels));
+
     engine.process (buffer.getWritePointer (0), numSamples, params);
 
-    for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
+    for (int ch = 1; ch < numChannels; ++ch)
         buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
 }
 

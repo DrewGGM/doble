@@ -32,9 +32,10 @@ inline constexpr const char* outputGain = "outputGain";
 inline constexpr const char* panic = "panic";
 } // namespace ParamID
 
-/** Versión del esquema de parámetros. Súbela al añadir parámetros para
-    poder migrar presets viejos si alguna vez hace falta. */
-inline constexpr int kParameterLayoutVersion = 1;
+/** Pista de versión de juce::ParameterID: la del layout en que nació cada
+    parámetro. Los de hoy nacieron en la 1 y se quedan en la 1 para siempre;
+    los que se añadan llevarán la versión siguiente, sin tocar los viejos. */
+inline constexpr int kFirstLayoutVersion = 1;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 

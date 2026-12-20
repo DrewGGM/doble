@@ -94,7 +94,7 @@ jobs:
       - name: clang-tidy
         shell: bash
         run: >
-          pipx run --spec clang-tidy==19.1.0 clang-tidy -p build --quiet
+          pipx run --spec clang-tidy==23.1.7 clang-tidy -p build --quiet
           --extra-arg=-Wno-unused-command-line-argument
           $(git ls-files 'src/*.cpp')
 
@@ -116,4 +116,11 @@ jobs:
 
       - name: pluginval --strictness-level 10
         shell: bash
-        run: ./pluginval.exe --strictness-level 10 --validate-in-process --output-dir . artefactos/VST3/Doble.vst3
+        run: ./pluginval.exe --strictness-level 10 --validate-in-process --output-dir informe artefactos/VST3/Doble.vst3
+
+      - name: Subir el informe de pluginval
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluginval-informe
+          path: informe/**

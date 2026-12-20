@@ -85,7 +85,12 @@ bool VoiceModEditor::keyPressed (const juce::KeyPress& key)
         return false;
 
     if (auto* panic = processor.apvts.getParameter (ParamID::panic))
+    {
+        // Con gesto, para que el host lo registre como un cambio del usuario.
+        panic->beginChangeGesture();
         panic->setValueNotifyingHost (panic->getValue() < 0.5f ? 1.0f : 0.0f);
+        panic->endChangeGesture();
+    }
     return true;
 }
 

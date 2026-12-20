@@ -12,8 +12,10 @@
     resize, std::string, std::function con captura grande, cualquier contenedor
     que crezca.
 
-    Lo que NO atrapa: locks, E/S, llamadas al sistema. Esos siguen siendo
-    responsabilidad de la revision contra el checklist del blueprint §4.1.
+    Lo que NO atrapa: malloc/calloc directos (juce::HeapBlock los usa), locks,
+    E/S y llamadas al sistema. Nuestro codigo de tiempo real no llama a malloc;
+    lo demas sigue siendo responsabilidad de la revision contra el checklist
+    del blueprint §4.1.
 
     Solo cuenta las asignaciones del hilo que creo el guard, que hace de
     hilo de audio. Los hilos propios de JUCE (temporizadores, mensajes) pueden

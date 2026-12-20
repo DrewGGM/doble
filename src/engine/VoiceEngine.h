@@ -14,10 +14,10 @@ namespace mv
 /**
     Orquesta la cadena del Modo Cuerpo y posee todos sus buffers.
 
-    Éste es el contrato entre el núcleo DSP y JUCE (blueprint §3.6). Tres
-    métodos, ni uno más. Nada de JUCE entra por aquí salvo juce_dsp, y por
-    eso los tests pueden ejercitar el motor entero sin abrir una tarjeta de
-    sonido.
+    Éste es el contrato entre el núcleo DSP y JUCE (blueprint §3.6): prepare,
+    process y reset, más indicadores atómicos de sólo lectura para la UI.
+    Nada de JUCE entra por aquí salvo juce_dsp, y por eso los tests pueden
+    ejercitar el motor entero sin abrir una tarjeta de sonido.
 
     Flujo por trama (§3.4):
 
@@ -66,6 +66,7 @@ public:
 
 private:
     void processChunk (float* samples, int numSamples, const EngineParameters& params) noexcept;
+    void resetSignalPath() noexcept;
     void delayDry (const float* samples, int numSamples) noexcept;
     void detectInputClip (const float* samples, int numSamples) noexcept;
 
@@ -80,6 +81,7 @@ private:
 
     std::atomic<bool> inputClipped { false };
     bool wasPanicking = false;
+    bool primed = false;
 };
 
 } // namespace mv

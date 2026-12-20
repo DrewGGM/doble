@@ -20,7 +20,7 @@ constexpr int kBlockSize = 512;
     construir el procesador. */
 struct ProcessorFixture
 {
-    juce::ScopedJuceInitialiser_GUI juce;
+    juce::ScopedJuceInitialiser_GUI juceInit;
     std::unique_ptr<VoiceModProcessor> processor = std::make_unique<VoiceModProcessor>();
 
     void set (const char* id, float plainValue)
@@ -108,13 +108,30 @@ TEST_CASE ("Los parametros del contrato existen con su valor por defecto", "[plu
 {
     ProcessorFixture f;
 
-    CHECK (f.get (ParamID::pitchShift) == 0.0f);
-    CHECK (f.get (ParamID::formantShift) == 0.0f);
-    CHECK (f.get (ParamID::breath) == 0.0f);
-    CHECK (f.get (ParamID::jitter) == 0.0f);
-    CHECK (f.get (ParamID::dryWet) == 100.0f);
-    CHECK (f.get (ParamID::outputGain) == 0.0f);
-    CHECK (f.get (ParamID::panic) == 0.0f);
+    // Literales a propósito: si alguien cambia una constante de ParamID, este
+    // test tiene que fallar, no seguirla.
+    struct Expected
+    {
+        const char* id;
+        float minimum, maximum, defaultValue;
+    };
+    const Expected contract[] {
+        { "pitchShift", -12.0f, 12.0f, 0.0f }, { "formantShift", -12.0f, 12.0f, 0.0f },
+        { "breath", 0.0f, 100.0f, 0.0f },      { "jitter", 0.0f, 100.0f, 0.0f },
+        { "dryWet", 0.0f, 100.0f, 100.0f },    { "outputGain", -24.0f, 12.0f, 0.0f },
+        { "panic", 0.0f, 1.0f, 0.0f },
+    };
+
+    for (const auto& e : contract)
+    {
+        INFO ("parametro " << e.id);
+        auto* parameter =
+            dynamic_cast<juce::RangedAudioParameter*> (f.processor->apvts.getParameter (e.id));
+        REQUIRE (parameter != nullptr);
+        CHECK (parameter->getNormalisableRange().start == e.minimum);
+        CHECK (parameter->getNormalisableRange().end == e.maximum);
+        CHECK (f.get (e.id) == e.defaultValue);
+    }
 }
 
 TEST_CASE ("El estado guardado se recupera en otra instancia", "[plugin][contract]")
@@ -138,7 +155,8 @@ TEST_CASE ("El estado guardado se recupera en otra instancia", "[plugin][contrac
 // ═════════════════════════════════════════════════════════════════════
 // Smoke: lo que un host hace en los primeros segundos.
 // ═════════════════════════════════════════════════════════════════════
-TEST_CASE ("El plugin sobrevive a tasas y bloques extremos en estereo", "[plugin][smoke]")
+TEST_CASE ("El plugin sobrevive a tasas de 44.1 a 192 kHz y bloques de 1 a 4096 en estereo",
+           "[plugin][smoke]")
 {
     ProcessorFixture f;
 
@@ -147,9 +165,9 @@ TEST_CASE ("El plugin sobrevive a tasas y bloques extremos en estereo", "[plugin
     stereo.outputBuses.add (juce::AudioChannelSet::stereo());
     REQUIRE (f.processor->setBusesLayout (stereo));
 
-    for (const double rate : { 44100.0, 48000.0 })
+    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
     {
-        for (const int blockSize : { 16, 127, 4096 })
+        for (const int blockSize : { 1, 16, 127, 4096 })
         {
             f.processor->prepareToPlay (rate, blockSize);
             juce::AudioBuffer<float> buffer (2, blockSize);
@@ -171,10 +189,72 @@ TEST_CASE ("El plugin sobrevive a tasas y bloques extremos en estereo", "[plugin
     }
 }
 
-TEST_CASE ("El editor se crea y se destruye sin fugas", "[plugin][smoke]")
+TEST_CASE ("El editor se crea y se destruye", "[plugin][smoke]")
 {
     ProcessorFixture f;
     std::unique_ptr<juce::AudioProcessorEditor> editor (f.processor->createEditor());
     REQUIRE (editor != nullptr);
     REQUIRE (editor->getWidth() > 0);
+}
+
+// El bypass del host también tiene que llegar con la latencia declarada; si
+// no, la pista sale adelantada respecto a la compensación del host.
+TEST_CASE ("El bypass respeta la latencia declarada", "[plugin][contract]")
+{
+    ProcessorFixture f;
+    f.processor->prepareToPlay (kSampleRate, kBlockSize);
+    const int latency = f.processor->getLatencySamples();
+    REQUIRE (latency > 0);
+
+    juce::AudioBuffer<float> buffer (1, kBlockSize);
+    juce::MidiBuffer midi;
+    constexpr int kImpulseBlock = 10;
+    int found = -1;
+
+    for (int block = 0; block < 20 && found < 0; ++block)
+    {
+        buffer.clear();
+        if (block == kImpulseBlock)
+            buffer.setSample (0, 0, 0.5f);
+        f.processor->processBlockBypassed (buffer, midi);
+
+        for (int i = 0; i < kBlockSize; ++i)
+            if (std::abs (buffer.getSample (0, i)) > 0.25f)
+                found = block * kBlockSize + i;
+    }
+
+    REQUIRE (found == kImpulseBlock * kBlockSize + latency);
+}
+
+TEST_CASE ("reset del host rearma la rampa de entrada", "[plugin][safety]")
+{
+    ProcessorFixture f;
+    f.processor->prepareToPlay (kSampleRate, kBlockSize);
+
+    juce::AudioBuffer<float> buffer (1, kBlockSize);
+    juce::MidiBuffer midi;
+    int phase = 0;
+    for (int block = 0; block < 20; ++block)
+    {
+        fillSine (buffer, 0.5f, phase);
+        f.processor->processBlock (buffer, midi);
+    }
+
+    f.processor->reset();
+
+    // Tras el reset, lo primero que sale (pasada la latencia) entra con rampa.
+    const int latency = f.processor->getLatencySamples();
+    std::vector<float> output;
+    for (int block = 0; block < 6; ++block)
+    {
+        buffer.clear();
+        for (int i = 0; i < kBlockSize; ++i)
+            buffer.setSample (0, i, 0.5f);
+        f.processor->processBlock (buffer, midi);
+        output.insert (output.end(), buffer.getReadPointer (0),
+                       buffer.getReadPointer (0) + kBlockSize);
+    }
+
+    REQUIRE (std::abs (output[static_cast<size_t> (latency) - 1]) < 1.0e-4f);
+    REQUIRE (output[static_cast<size_t> (latency) + 1] < 0.05f);
 }

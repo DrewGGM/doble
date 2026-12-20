@@ -439,10 +439,14 @@ Tres choques con la realidad del toolchain obligan a concretarlo:
   las cabeceras incluidas entre `<>` tratadas como externas. JUCE conserva sus flags recomendados.
 - Job de CI con `-DMV_ASAN=ON` en Debug. El comportamiento indefinido lo vigilan `/W4` y
   clang-tidy; no hay UBSan.
-- clang-format 19.1.1 y clang-tidy 19.1.0 fijados desde PyPI en la CI. clang-tidy se ejecuta sólo
+- clang-format 19.1.1 y clang-tidy 23.1.7 fijados desde PyPI en la CI (el STL de Visual Studio 18
+  exige Clang 22 o posterior para analizarlo). clang-tidy se ejecuta sólo
   sobre `src/`: las señales de los tests son literales a propósito.
 - La suite del plugin compila las mismas fuentes que el plugin en un ejecutable propio, en vez de
   enlazar la librería que genera `juce_add_plugin`.
+- Excepción aceptada a §4.1 ("cero locks"): sin IPP, `juce::dsp::FFT` toma un `SpinLock` propio
+  de cada objeto FFT en cada transformada. Cada `StftEngine` tiene su FFT y sólo lo usa el hilo de
+  audio, así que el lock nunca está disputado: cuesta una instrucción atómica, no una espera.
 
 ### Consecuencias
 **Positivas:** cualquier warning nuevo en nuestro código rompe la CI, sin depender de JUCE; el

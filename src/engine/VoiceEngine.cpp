@@ -35,20 +35,33 @@ void VoiceEngine::prepare (double sampleRate, int maxBlockSize)
 
 void VoiceEngine::reset() noexcept
 {
+    resetSignalPath();
+    // Las rampas arrancan en el valor del primer bloque, no en 1.0: con el
+    // volumen a -24 dB no deben colarse 20 ms a 0 dB.
+    primed = false;
+    wasPanicking = false;
+}
+
+void VoiceEngine::resetSignalPath() noexcept
+{
     stft.reset();
     limiter.reset();
-    outputGain.setCurrentAndTargetValue (1.0f);
-    dryWet.setCurrentAndTargetValue (1.0f);
     std::fill (dryDelay.begin(), dryDelay.end(), 0.0f);
     dryPosition = 0;
-    wasPanicking = false;
 }
 
 void VoiceEngine::process (float* samples, int numSamples, EngineParameters params) noexcept
 {
+    const int maxChunk = static_cast<int> (dryScratch.size());
+    if (maxChunk == 0)
+    {
+        jassertfalse; // process() antes de prepare()
+        std::fill (samples, samples + numSamples, 0.0f);
+        return;
+    }
+
     // El host promete no pasar de maxBlockSize, pero un bloque mayor se
     // trocea en vez de desbordar el buffer del camino seco.
-    const int maxChunk = static_cast<int> (dryScratch.size());
     while (numSamples > maxChunk)
     {
         processChunk (samples, maxChunk, params);
@@ -69,12 +82,19 @@ void VoiceEngine::processChunk (float* samples,
         return;
     }
 
-    // Al soltar el pánico se vuelve a entrar con la rampa de 50 ms, igual
-    // que al arrancar: cortar de golpe es seguro, volver de golpe no.
+    // Al soltar el pánico se vacía lo que había antes (si el pánico fue por
+    // un acople, no debe volver a sonar) y se entra con la rampa de 50 ms.
     if (wasPanicking)
     {
-        limiter.reset();
+        resetSignalPath();
         wasPanicking = false;
+    }
+
+    if (! primed)
+    {
+        outputGain.setCurrentAndTargetValue (params.outputGain);
+        dryWet.setCurrentAndTargetValue (params.dryWet);
+        primed = true;
     }
 
     detectInputClip (samples, numSamples);

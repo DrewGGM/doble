@@ -123,8 +123,10 @@ TEST_CASE ("SafetyLimiter aplica rampa de entrada tras reset", "[safety][m2]")
 {
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
+    skipFadeIn (limiter);
+    limiter.reset();
 
-    // Sin skipFadeIn: queremos ver la rampa (FR-23).
+    // Tras el reset, sin calentar: queremos ver la rampa (FR-23).
     std::vector<float> block (64, 0.5f);
     limiter.process (block.data(), static_cast<int> (block.size()));
 
@@ -158,10 +160,12 @@ TEST_CASE ("SafetyLimiter mantiene la bandera de fallo hasta que se borra", "[sa
     SafetyLimiter limiter;
     limiter.prepare (kSampleRate);
 
-    std::vector<float> block (64, std::numeric_limits<float>::quiet_NaN());
-    limiter.process (block.data(), static_cast<int> (block.size()));
-    limiter.process (block.data(), static_cast<int> (block.size()));
-    REQUIRE (limiter.getFailureCount() == 1);
+    for (int round = 0; round < 2; ++round)
+    {
+        std::vector<float> block (64, std::numeric_limits<float>::quiet_NaN());
+        limiter.process (block.data(), static_cast<int> (block.size()));
+    }
+    REQUIRE (limiter.getFailureCount() == 2);
 
     // Un reset (cambio de dispositivo) no borra la evidencia del fallo.
     limiter.reset();

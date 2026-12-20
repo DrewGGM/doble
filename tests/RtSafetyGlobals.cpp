@@ -3,6 +3,10 @@
 #include <cstdlib>
 #include <new>
 
+#if defined(_MSC_VER)
+#include <malloc.h>
+#endif
+
 /**
     Sustitucion global de operator new/delete. UNA sola unidad de traduccion.
 
@@ -58,6 +62,66 @@ void* operator new (std::size_t size, const std::nothrow_t&) noexcept
 void* operator new[] (std::size_t size, const std::nothrow_t& tag) noexcept
 {
     return ::operator new (size, tag);
+}
+
+// Variantes alineadas (C++17): las usa new para tipos con alignas > 16.
+namespace
+{
+void* alignedAllocate (std::size_t size, std::align_val_t alignment) noexcept
+{
+    mv::test::detail::recordAllocation();
+    const auto align = static_cast<std::size_t> (alignment);
+#if defined(_MSC_VER)
+    return _aligned_malloc (size == 0 ? 1 : size, align);
+#else
+    return std::aligned_alloc (align, ((size + align - 1) / align) * align);
+#endif
+}
+
+void alignedFree (void* p) noexcept
+{
+#if defined(_MSC_VER)
+    _aligned_free (p);
+#else
+    std::free (p);
+#endif
+}
+} // namespace
+
+void* operator new (std::size_t size, std::align_val_t alignment)
+{
+    if (void* p = alignedAllocate (size, alignment))
+        return p;
+
+    throw std::bad_alloc();
+}
+
+void* operator new[] (std::size_t size, std::align_val_t alignment)
+{
+    return ::operator new (size, alignment);
+}
+
+void* operator new (std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept
+{
+    return alignedAllocate (size, alignment);
+}
+
+void* operator new[] (std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept
+{
+    return alignedAllocate (size, alignment);
+}
+
+void operator delete (void* p, std::align_val_t) noexcept { alignedFree (p); }
+void operator delete[] (void* p, std::align_val_t) noexcept { alignedFree (p); }
+void operator delete (void* p, std::size_t, std::align_val_t) noexcept { alignedFree (p); }
+void operator delete[] (void* p, std::size_t, std::align_val_t) noexcept { alignedFree (p); }
+void operator delete (void* p, std::align_val_t, const std::nothrow_t&) noexcept
+{
+    alignedFree (p);
+}
+void operator delete[] (void* p, std::align_val_t, const std::nothrow_t&) noexcept
+{
+    alignedFree (p);
 }
 
 void operator delete (void* p) noexcept { std::free (p); }

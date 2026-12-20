@@ -17,12 +17,12 @@ constexpr float kFineStep = 0.1f;
 void addFloat (APVTS::ParameterLayout& layout,
                const char* id,
                const char* name,
-               juce::NormalisableRange<float> range,
+               const juce::NormalisableRange<float>& range,
                float defaultValue,
                const char* unit)
 {
     layout.add (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { id, kParameterLayoutVersion }, name, range, defaultValue,
+        juce::ParameterID { id, kFirstLayoutVersion }, name, range, defaultValue,
         juce::AudioParameterFloatAttributes().withLabel (unit)));
 }
 } // namespace
@@ -47,7 +47,7 @@ APVTS::ParameterLayout createParameterLayout()
               "dB");
 
     layout.add (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { ParamID::panic, kParameterLayoutVersion }, "Panico", false));
+        juce::ParameterID { ParamID::panic, kFirstLayoutVersion }, "Panico", false));
 
     return layout;
 }
