@@ -4,6 +4,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [No publicado]
 
+### Añadido — 2026-12-20 · cobertura y cierre (M7)
+- Job `coverage` en la CI: clang-cl con la instrumentación de LLVM sobre `mv_tests` y
+  `tools/cobertura_dsp.py`, que falla por debajo del 85 % de ramas en `src/dsp/` o del 95 % en
+  `SafetyLimiter`. Medido: 94.4 % (151 de 160) y 100 %.
+- `RtRules.cmake` prohíbe en el hilo de audio `for (;;)`, `while (true)`, `do … while` y `goto`.
+  La casilla de §4.1 «todo bucle acotado» sigue desmarcada: la cota de un bucle con condición no
+  la ve una comprobación léxica.
+- Blueprint con el estado de M6 y M7; README con todo lo pendiente de verificación manual.
+
 ### Arreglado — 2026-12-20 · revisión independiente de M6 y del puente
 - Un preset ya no toca el chunk, la trama, el tono previo ni el volumen: reiniciaba el proceso de
   inferencia, cambiaba la latencia del host o subía el volumen de golpe.

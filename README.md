@@ -50,11 +50,12 @@ Diseño completo: **[`docs/00-BLUEPRINT.md`](docs/00-BLUEPRINT.md)**.
 
 ## Estado
 
-**Modo Identidad** (N0, M1, M2, N1 a N4) y **Modo Cuerpo** (M3, M4 y M5) cerrados en lo que se
-puede verificar sin oído ni hardware: cada casilla del blueprint §6 cita su test o su medida, y
-las medidas están en [`docs/dsp-notes.md`](docs/dsp-notes.md). M0 compila; el ruteo con cable
-virtual es manual. M6 (aliento, micro-variación, presets y medidor de carga) también está cerrado
-en lo que no depende del oído.
+Todos los hitos del plan —**Modo Identidad** (N0, M1, M2, N1 a N4), **Modo Cuerpo** (M3 a M6) y
+el cierre (M7)— están hechos en lo que se puede verificar sin oído ni hardware: cada casilla del
+blueprint §6 cita su test o su medida, y las medidas están en
+[`docs/dsp-notes.md`](docs/dsp-notes.md). M0 compila; el ruteo con cable virtual es manual.
+Cobertura de ramas de `src/dsp/`: **94.4 %** (umbral 85 %), `SafetyLimiter` 100 % (umbral 95 %),
+medida en la CI en cada commit.
 
 **Pendiente de verificación manual**, porque depende del oído o de hardware que la CI no tiene:
 
@@ -66,11 +67,13 @@ en lo que no depende del oído.
 - ver tu voz en el espectro (los experimentos del cuaderno, M3);
 - cómo suenan el tono y las formantes, el A/B del bloqueo de fase, y si N = 2048 se queda por
   defecto con tu voz grave (M4, M5);
-- cuánto aliento y cuánta micro-variación suenan naturales (M6).
+- cuánto aliento y cuánta micro-variación suenan naturales (M6);
+- lo que el cuaderno te pide escribir con tus palabras: observaciones, vocales y los seis
+  parámetros explicados sin apuntes (M7).
 
 | Componente | Estado |
 |---|---|
-| Build y CI | MSVC; formato, clang-tidy, warnings como errores, ASan, tests, `RtRules.cmake`, pluginval nivel 10, tests de Python |
+| Build y CI | MSVC; formato, clang-tidy, warnings como errores, ASan, tests, `RtRules.cmake`, cobertura de ramas de `src/dsp/` con clang-cl, pluginval nivel 10, tests de Python |
 | `StftEngine`, `SafetyLimiter`, `VoiceEngine` | STFT con reconstrucción < −60 dBFS y N = 1024 o 2048, limitador de −1 dBFS, rampa de 50 ms |
 | `SpectralEnvelope`, `PitchDetector` | Envolvente cepstral (orden 60, ajustable), F1–F3, F0 por McLeod |
 | `PhaseVocoder`, `BodyMode` | Tono sobre el residuo con bloqueo de fase, formantes por su lado (tests 3 y 4) |
@@ -150,6 +153,7 @@ verificado y qué te toca oír:
 4. **M3 a M5** — El Modo Cuerpo: espectro en vivo, tono y formantes. Con el modo en *Cuerpo*,
    haz los experimentos de [`docs/dsp-notes.md`](docs/dsp-notes.md) y anota lo que oyes.
 5. **M6** — Aliento y micro-variación, presets y medidores de carga.
+6. **M7** — El cuaderno con tus observaciones y la decisión de ADR-003 (N = 1024 o 2048).
 
 Cada hito termina en algo audible el mismo día.
 

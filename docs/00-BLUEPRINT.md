@@ -358,6 +358,11 @@ No hay "deploy a producción". Un release es un zip etiquetado.
 | `ui/*` | BAJA | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 **Cobertura:** núcleo `dsp/` ≥ 85 % de ramas · `SafetyLimiter` ≥ 95 % · `ui/` sin objetivo.
+La mide el job `coverage` de la CI (clang-cl con la instrumentación de LLVM sobre `mv_tests`,
+`tools/cobertura_dsp.py`), que falla por debajo de cualquiera de los dos umbrales. Medido el
+2026-12-20: **`dsp/` 94.4 % de ramas (151 de 160)**, `SafetyLimiter` 100 % (12 de 12). Las nueve que
+faltan están en `BreathNoise` (2), `PhaseVocoder` (2), `PitchDetector` (3) y `Xorshift.h` (2); el
+job imprime la cifra de cada archivo.
 **TDD obligatorio** en `dsp/` y `engine/`. Sin TDD en `ui/` ni en el cableado de JUCE.
 
 ### 5.2 Los seis tests que valen más que todos los demás
@@ -658,6 +663,17 @@ y xruns (FR-28). Diseño del carácter en ADR-011.
 ### M7 — Cuaderno y cierre · 3 días
 
 `dsp-notes.md`, README con la guía de ruteo, ADRs cerrados.
+
+**Estado (2026-12-20).**
+
+- [x] README con el estado real de cada hito, la guía de ruteo enlazada
+      ([`routing-windows.md`](routing-windows.md)) y todo lo pendiente de verificación manual.
+- [x] ADR-001 a ADR-012 al día con lo que hace el código. ADR-003 sigue abierta a propósito: la
+      decisión entre N = 1024 y 2048 es de oído (§8).
+- [x] `dsp-notes.md` con lo que miden los tests en cada hito, para contrastarlo con lo que se oiga.
+- [ ] Lo que el cuaderno pide escribir con tus palabras —las observaciones de cada experimento, las
+      vocales, los seis parámetros explicados sin apuntes y la medida de M0— **pendiente de
+      verificación manual**: es tu escucha y tu micrófono, no se puede rellenar por ti.
 
 ---
 
