@@ -160,9 +160,10 @@ Cada hito termina en algo audible el mismo día.
 excepciones · llamadas a la UI. Todo se reserva en `prepareToPlay`.
 
 La trampa `mv::test::ScopedAllocationTrap` automatiza la primera parte, y `tests/RtRules.cmake`
-busca en el código del hilo de audio locks, E/S, logging, excepciones y llamadas a la UI. Lo
-que una comprobación por nombres no ve (un bucle sin cota, una llamada indirecta) se revisa a
-mano contra el checklist del blueprint §4.1.
+busca en el código del hilo de audio locks, E/S, logging, excepciones, llamadas a la UI y bucles
+sin condición (`for (;;)`, `while (true)`, `do … while`, `goto`). Lo que una comprobación por
+nombres no ve (la cota de un bucle con condición, una llamada indirecta) se revisa a mano contra
+el checklist del blueprint §4.1.
 
 **`src/dsp/` no incluye ningún header de JUCE salvo `juce_dsp`.** Ni `AudioProcessor`, ni
 `Component`, ni `String`. Es lo que permite testear el núcleo sin abrir una tarjeta de sonido.

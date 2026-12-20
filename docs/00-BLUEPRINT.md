@@ -248,8 +248,12 @@ CTest): busca nombres prohibidos en el código, sin comentarios, de `src/dsp/`, 
       módulos de UI de JUCE, ni `juce::String`, `juce::File`, `juce::ValueTree`,
       `MessageManager`, `getActiveEditor`, `repaint`, `triggerAsyncUpdate`, `sendChangeMessage`,
       `Thread::sleep`, `sleep_for` o `Sleep`.*
-- [ ] Todo bucle acotado por constantes fijadas en `prepare`. *Sin prueba automática: lo vigila
-      la revisión (la del 2026-12-20 no encontró bucles sin cota).*
+- [ ] Todo bucle acotado por constantes fijadas en `prepare`. *`RtRules.cmake` prohíbe los bucles
+      sin condición o sin salida a la vista (`for (;;)`, `while (true)`, `do … while`, `goto`).
+      Que la condición de cada `for` y cada `while` dependa sólo de constantes de `prepare` o del
+      tamaño del bloque no lo puede ver una comprobación léxica, y ningún test la mide sin
+      depender del reloj de la máquina: la casilla sigue respaldada sólo por la revisión (la del
+      2026-12-20 no encontró bucles sin cota).*
 - [x] `juce::ScopedNoDenormals` al entrar en `processBlock`. *Test "processBlock trabaja sin
       numeros subnormales".*
 - [x] Todos los buffers reservados en `prepareToPlay(sampleRate, maxBlockSize)`. *La trampa de

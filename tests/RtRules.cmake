@@ -1,6 +1,6 @@
 # Blueprint §4.1, lo que la trampa de asignaciones no ve: locks, E/S,
-# logging, excepciones, cadenas de JUCE y llamadas a la UI o al sistema en el
-# código que corre en el hilo de audio. Es una comprobación léxica: busca los
+# logging, excepciones, cadenas de JUCE, llamadas a la UI o al sistema y
+# bucles sin condición en el código que corre en el hilo de audio. Es una comprobación léxica: busca los
 # nombres prohibidos en el código (sin comentarios) de los archivos que sólo
 # corren en tiempo real, y en el tramo de VoiceModProcessor.cpp que va de
 # readParameters a createEditor (readParameters, processBlock y process).
@@ -19,7 +19,11 @@ set(forbidden
     "Thread::sleep" "sleep_for" "Sleep (" "malloc" "calloc" "realloc"
     "#include <windows.h>" "#include <Windows.h>" "juce_gui" "juce_events"
     "juce_audio_processors" "getActiveEditor" "repaint" "triggerAsyncUpdate"
-    "sendChangeMessage" "getRawParameterValue" "getParameter")
+    "sendChangeMessage" "getRawParameterValue" "getParameter"
+    # Bucles sin cota a la vista: la espera activa es el bucle infinito
+    # típico del hilo de audio. Los while con condición siguen siendo cosa de
+    # la revisión (§4.1).
+    "goto" "while (true)" "while (1)")
 
 file(GLOB realtime_files
     "${ROOT}/src/dsp/*.h" "${ROOT}/src/dsp/*.cpp"
@@ -44,6 +48,13 @@ function(check name text)
             string(APPEND found "\n  ${name}: ${token}")
         endif()
     endforeach()
+    # Fuera de la lista: su punto y coma partiría la lista de CMake.
+    if(code MATCHES "for[ ]*\\([ ]*;[ ]*;[ ]*\\)")
+        string(APPEND found "\n  ${name}: for sin condicion")
+    endif()
+    if(code MATCHES "[^A-Za-z0-9_]do[ \n\r\t]*{")
+        string(APPEND found "\n  ${name}: do { ... } while")
+    endif()
     set(failures "${found}" PARENT_SCOPE)
 endfunction()
 
